@@ -2,69 +2,147 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="TelegramInstantArchive.MainWindow"
         Title="Telegram Instant Archive"
-        Width="1200" Height="790"
-        MinWidth="900" MinHeight="620"
+        Width="1200" Height="790" MinWidth="900" MinHeight="620"
+        RequestedThemeVariant="Dark" Background="#101720"
         WindowStartupLocation="CenterScreen">
   <Window.Styles>
     <Style Selector="Button.nav">
       <Setter Property="HorizontalContentAlignment" Value="Left" />
-      <Setter Property="Padding" Value="16,12" />
-      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="13,11" />
+      <Setter Property="CornerRadius" Value="9" />
       <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="#B5C2D1" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="FontSize" Value="14" />
       <Setter Property="Margin" Value="0,2" />
     </Style>
+    <Style Selector="Button.nav:pointerover">
+      <Setter Property="Background" Value="#233244" />
+      <Setter Property="Foreground" Value="#EDF5FF" />
+    </Style>
     <Style Selector="Button.nav.active">
-      <Setter Property="Background" Value="#243447" />
-      <Setter Property="Foreground" Value="#8CC7FF" />
+      <Setter Property="Background" Value="#203B55" />
+      <Setter Property="Foreground" Value="#9FD3FF" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Path.navIcon">
+      <Setter Property="Width" Value="18" />
+      <Setter Property="Height" Value="18" />
+      <Setter Property="Stretch" Value="Uniform" />
+      <Setter Property="Stroke" Value="#91A9C0" />
+      <Setter Property="StrokeThickness" Value="1.6" />
+      <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.action">
       <Setter Property="Padding" Value="14,9" />
-      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="MinHeight" Value="36" />
       <Setter Property="MinWidth" Value="90" />
     </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="#2575B8" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.primary:pointerover">
+      <Setter Property="Background" Value="#318ACF" />
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="MinHeight" Value="38" />
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="MinHeight" Value="38" />
+    </Style>
   </Window.Styles>
-  <Grid RowDefinitions="68,*,32" ColumnDefinitions="240,*">
-    <Border Grid.Row="0" Grid.ColumnSpan="2" Padding="24,0" BorderThickness="0,0,0,1"
-            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
-      <Grid ColumnDefinitions="*,Auto,Auto" VerticalAlignment="Center">
-        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-          <Border Width="34" Height="34" CornerRadius="10" Background="#2B6CB0">
-            <TextBlock Text="T" Foreground="White" FontSize="20" FontWeight="Bold"
-                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-          </Border>
-          <StackPanel Spacing="1">
-            <TextBlock Text="Telegram Instant Archive" FontWeight="SemiBold" FontSize="16" />
-            <TextBlock Text="Private, local-first message archive" FontSize="11" Opacity="0.62" />
+  <Grid RowDefinitions="64,*,32" ColumnDefinitions="232,*">
+    <Border Grid.RowSpan="3" Background="#16212D" BorderThickness="0,0,1,0" BorderBrush="#293849"
+            Padding="12,20,12,12">
+      <ScrollViewer HorizontalContentAlignment="Stretch" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="NavigationPanel" Spacing="2">
+          <StackPanel Orientation="Horizontal" Spacing="10" Margin="8,0,0,32">
+            <Border Width="40" Height="40" CornerRadius="12" Background="#287CB9">
+              <Path Data="M 3,12 L 22,4 L 17,21 L 11,16 L 8,19 L 8,14 L 18,7 L 6,13 Z"
+                    Fill="White" Width="23" Height="23" Stretch="Uniform"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel VerticalAlignment="Center" Spacing="1">
+              <TextBlock Text="Telegram Archive" Foreground="#F1F6FC" FontSize="16" FontWeight="SemiBold" />
+              <TextBlock Text="Instant Archive" Foreground="#91A6BA" FontSize="11" />
+            </StackPanel>
           </StackPanel>
+          <TextBlock Text="WORKSPACE" FontSize="11" FontWeight="SemiBold" Foreground="#8296AB" Margin="13,0,0,10" />
+          <Button Classes="nav" Tag="Login" Click="Navigation_Click">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Path Classes="navIcon" Data="M 12,3 A 4,4 0 1 0 12,11 A 4,4 0 1 0 12,3 M 4,21 C 4,13 20,13 20,21" />
+              <TextBlock Text="Telegram sign-in" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="nav" Tag="Dashboard" Click="Navigation_Click">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Path Classes="navIcon" Data="M 3,3 H 10 V 10 H 3 Z M 14,3 H 21 V 10 H 14 Z M 3,14 H 10 V 21 H 3 Z M 14,14 H 21 V 21 H 14 Z" />
+              <TextBlock Text="Dashboard" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="nav" Tag="Channels" Click="Navigation_Click">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Path Classes="navIcon" Data="M 4,9 H 9 L 20,4 V 18 L 9,13 H 4 Z M 7,13 L 9,21 H 12 L 10,14" />
+              <TextBlock Text="Monitored Channels" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="nav" Tag="Groups" Click="Navigation_Click">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Path Classes="navIcon" Data="M 9,4 A 4,4 0 1 0 9,12 A 4,4 0 1 0 9,4 M 2,21 C 2,14 16,14 16,21 M 16,5 C 22,5 22,12 17,12 M 18,15 C 22,16 23,18 23,21" />
+              <TextBlock Text="Monitored Groups" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="nav" Tag="Archive" Click="Navigation_Click">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Path Classes="navIcon" Data="M 3,4 H 21 V 8 H 3 Z M 5,8 V 21 H 19 V 8 M 9,12 H 15" />
+              <TextBlock Text="Message Archive" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="nav" Tag="Downloads" Click="Navigation_Click">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Path Classes="navIcon" Data="M 12,3 V 16 M 6,10 L 12,16 L 18,10 M 4,17 V 21 H 20 V 17" />
+              <TextBlock Text="Download Manager" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="nav" Tag="Storage" Click="Navigation_Click">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Path Classes="navIcon" Data="M 4,20 V 12 H 8 V 20 Z M 10,20 V 5 H 14 V 20 Z M 16,20 V 9 H 20 V 20 Z" />
+              <TextBlock Text="Storage Statistics" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Border Height="1" Background="#293849" Margin="10,15,10,12" />
+          <Button Classes="nav" Tag="Settings" Click="Navigation_Click">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Path Classes="navIcon" Data="M 4,6 H 20 M 4,12 H 20 M 4,18 H 20 M 8,3 V 9 M 16,9 V 15 M 10,15 V 21" />
+              <TextBlock Text="Settings" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
         </StackPanel>
-        <TextBlock x:Name="StatusText" Grid.Column="1" Text="Not connected"
-                   VerticalAlignment="Center" Margin="0,0,16,0" Opacity="0.72" />
-        <Button x:Name="ConnectionButton" Grid.Column="2" Classes="action"
+      </ScrollViewer>
+    </Border>
+    <Border Grid.Column="1" Background="#141E29" Padding="24,0" BorderThickness="0,0,0,1" BorderBrush="#293849">
+      <Grid ColumnDefinitions="*,Auto,Auto" VerticalAlignment="Center">
+        <TextBlock Text="Local workspace" Foreground="#91A6BA" FontSize="13" VerticalAlignment="Center" />
+        <Border Grid.Column="1" Background="#202E3C" CornerRadius="16" Padding="12,6"
+                VerticalAlignment="Center" Margin="0,0,12,0">
+          <TextBlock x:Name="StatusText" Text="Not connected" Foreground="#B7C9DA"
+                     FontSize="12" VerticalAlignment="Center" />
+        </Border>
+        <Button x:Name="ConnectionButton" Grid.Column="2" Classes="action primary"
                 Content="Connect" Click="Connection_Click" />
       </Grid>
     </Border>
-    <Border Grid.Row="1" Grid.Column="0" Padding="12,20" BorderThickness="0,0,1,0"
-            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
-      <StackPanel Spacing="4">
-        <TextBlock Text="WORKSPACE" FontSize="10" FontWeight="SemiBold" Opacity="0.52"
-                   Margin="12,0,0,8" />
-        <Button Classes="nav" Tag="Login" Content="↗   Telegram sign-in" Click="Navigation_Click" />
-        <Button Classes="nav" Tag="Dashboard" Content="◫   Dashboard" Click="Navigation_Click" />
-        <Button Classes="nav" Tag="Channels" Content="◉   Monitored Channels" Click="Navigation_Click" />
-        <Button Classes="nav" Tag="Groups" Content="◎   Monitored Groups" Click="Navigation_Click" />
-        <Button Classes="nav" Tag="Archive" Content="▤   Message Archive" Click="Navigation_Click" />
-        <Button Classes="nav" Tag="Downloads" Content="⇩   Download Manager" Click="Navigation_Click" />
-        <Button Classes="nav" Tag="Storage" Content="◷   Storage Statistics" Click="Navigation_Click" />
-        <Separator Margin="8,14" />
-        <Button Classes="nav" Tag="Settings" Content="⚙   Settings" Click="Navigation_Click" />
-      </StackPanel>
-    </Border>
-    <ContentControl x:Name="PageContent" Grid.Row="1" Grid.Column="1" />
-    <Border Grid.Row="2" Grid.ColumnSpan="2" Padding="16,0" BorderThickness="0,1,0,0"
-            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
-      <TextBlock Text="Your archive stays on this device" FontSize="11" Opacity="0.55"
+    <ContentControl x:Name="PageContent" Grid.Row="1" Grid.Column="1"
+                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+    <Border Grid.Row="2" Grid.Column="1" Padding="24,0" Background="#141E29"
+            BorderThickness="0,1,0,0" BorderBrush="#293849">
+      <TextBlock Text="Your archive stays on this device" FontSize="11" Foreground="#91A6BA"
                  VerticalAlignment="Center" />
     </Border>
   </Grid>

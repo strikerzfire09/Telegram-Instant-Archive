@@ -251,26 +251,27 @@ public partial class MainWindow : Window
         var configured = TelegramApiCredentials.TryLoad(out _, out var configurationMessage);
         var content = new StackPanel
         {
-            Width = 580,
-            Spacing = 16,
+            Width = 500,
+            Spacing = 12,
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
         };
         content.Children.Add(new Border
         {
-            Width = 68,
-            Height = 68,
-            CornerRadius = new CornerRadius(20),
+            Width = 48,
+            Height = 48,
+            CornerRadius = new CornerRadius(14),
             Background = new SolidColorBrush(Color.Parse("#2B6CB0")),
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
-            Child = new TextBlock
+            Child = new Avalonia.Controls.Shapes.Path
             {
-                Text = "T",
-                Foreground = Brushes.White,
-                FontSize = 38,
-                FontWeight = FontWeight.Bold,
-                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
-                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
+                Data = Geometry.Parse("M 3,12 L 22,4 L 17,21 L 11,16 L 8,19 L 8,14 L 18,7 L 6,13 Z"),
+                Fill = Brushes.White,
+                Width = 27,
+                Height = 27,
+                Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
             }
         });
         content.Children.Add(new TextBlock
@@ -296,18 +297,34 @@ public partial class MainWindow : Window
         {
             Text = _loginPhoneNumber,
             Watermark = "+1 555 123 4567",
-            Width = 580,
+            Width = 500,
             MinHeight = 42,
             IsEnabled = configured
         };
         phoneNumber.TextChanged += (_, _) => _loginPhoneNumber = phoneNumber.Text?.Trim() ?? string.Empty;
         content.Children.Add(phoneNumber);
 
-        var steps = new StackPanel { Spacing = 11, Margin = new Thickness(0, 8, 0, 4) };
-        steps.Children.Add(LoginStep("01", "Enter your phone number", "Use the number connected to your Telegram account."));
-        steps.Children.Add(LoginStep("02", "Verify it's you", "Enter the code Telegram sends, and your two-step password if requested."));
-        steps.Children.Add(LoginStep("03", "Choose what to archive", "Only conversations you select will be monitored."));
-        content.Children.Add(steps);
+        var steps = new Border
+        {
+            Padding = new Thickness(14),
+            CornerRadius = new CornerRadius(10),
+            Background = new SolidColorBrush(Color.Parse("#192532")),
+            Child = new StackPanel
+            {
+                Spacing = 5,
+                Children =
+                {
+                    new TextBlock { Text = "What happens next", FontWeight = FontWeight.SemiBold, FontSize = 13 },
+                    new TextBlock
+                    {
+                        Text = "Verify your Telegram login, then choose the conversations you want to archive.",
+                        FontSize = 12,
+                        TextWrapping = TextWrapping.Wrap,
+                        Opacity = 0.72
+                    }
+                }
+            }
+        };
 
         if (!string.IsNullOrWhiteSpace(_loginError))
         {
@@ -350,7 +367,9 @@ public partial class MainWindow : Window
                 await StartConnectionAsync(number);
             });
         signIn.IsEnabled = configured;
+        signIn.HorizontalAlignment = HorizontalAlignment.Stretch;
         content.Children.Add(signIn);
+        content.Children.Add(steps);
         content.Children.Add(new TextBlock
         {
             Text = "Your Telegram login stays on this device. Protected and expiring messages are not archived.",
@@ -360,7 +379,17 @@ public partial class MainWindow : Window
         });
         return new ScrollViewer
         {
-            Content = content,
+            Content = new Border
+            {
+                Background = new SolidColorBrush(Color.Parse("#17222E")),
+                BorderBrush = new SolidColorBrush(Color.Parse("#2A3B4D")),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(16),
+                Padding = new Thickness(24),
+                Margin = new Thickness(24),
+                Child = content,
+                HorizontalAlignment = HorizontalAlignment.Center
+            },
             VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center
         };
     }
@@ -407,9 +436,11 @@ public partial class MainWindow : Window
     private static Control LoginStep(string number, string title, string description) =>
         new Border
         {
-            Padding = new Thickness(14),
+            Padding = new Thickness(11, 9),
             CornerRadius = new CornerRadius(9),
-            Background = new SolidColorBrush(Color.Parse("#20252D")),
+            Background = new SolidColorBrush(Color.Parse("#192532")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#2A3B4D")),
+            BorderThickness = new Thickness(1),
             Child = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
@@ -432,23 +463,35 @@ public partial class MainWindow : Window
 
     private void UpdateNavigationSelection()
     {
-        foreach (var button in this.GetVisualDescendants().OfType<Button>()
-                     .Where(button => button.Classes.Contains("nav")))
-            button.Classes.Remove("active");
-        var selected = this.GetVisualDescendants().OfType<Button>()
-            .FirstOrDefault(button => button.Classes.Contains("nav") && Equals(button.Tag, _page));
-        selected?.Classes.Add("active");
+        var navigation = this.FindControl<StackPanel>("NavigationPanel");
+        if (navigation is null)
+            return;
+
+        foreach (var button in navigation.Children.OfType<Button>().Where(button => button.Classes.Contains("nav")))
+        {
+            if (Equals(button.Tag, _page))
+                button.Classes.Add("active");
+            else
+                button.Classes.Remove("active");
+        }
     }
 
     private Control BuildDashboardPage()
     {
         var root = Page("Dashboard", "Your archive at a glance");
         var stats = _store.GetStatisticsAsync().GetAwaiter().GetResult();
-        var cards = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 20, 0, 18) };
+        var cards = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,*,*,*"),
+            ColumnSpacing = 10,
+            Margin = new Thickness(0, 20, 0, 18)
+        };
         cards.Children.Add(StatCard("Channels monitored", stats.Channels.ToString()));
         cards.Children.Add(StatCard("Groups monitored", stats.Groups.ToString()));
         cards.Children.Add(StatCard("Messages archived", stats.Messages.ToString("N0")));
         cards.Children.Add(StatCard("Files saved", stats.Files.ToString("N0")));
+        for (var index = 0; index < cards.Children.Count; index++)
+            Grid.SetColumn(cards.Children[index], index);
         root.Children.Add(cards);
         var status = new Border
         {
@@ -498,7 +541,9 @@ public partial class MainWindow : Window
             {
                 Padding = new Thickness(15, 12),
                 CornerRadius = new CornerRadius(8),
-                Background = new SolidColorBrush(Color.Parse("#20252D")),
+                Background = new SolidColorBrush(Color.Parse("#192532")),
+                BorderBrush = new SolidColorBrush(Color.Parse("#2A3B4D")),
+                BorderThickness = new Thickness(1),
                 Child = new StackPanel
                 {
                     Spacing = 4,
@@ -534,27 +579,25 @@ public partial class MainWindow : Window
         var root = Page("Message Archive", "Search text and browse your saved conversations");
         var filters = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("2*,*,*,*,*,*"),
+            ColumnDefinitions = new ColumnDefinitions("*,*,*"),
+            RowDefinitions = new RowDefinitions("Auto,Auto,Auto"),
+            RowSpacing = 8,
             ColumnSpacing = 8,
-            Margin = new Thickness(0, 18, 0, 12)
+            Margin = new Thickness(0)
         };
         var search = new TextBox { Watermark = "Search archived message text…" };
         filters.Children.Add(search);
         var kind = new ComboBox { ItemsSource = new[] { "All conversations", "Channels", "Groups" }, SelectedIndex = 0 };
-        Grid.SetColumn(kind, 1);
         filters.Children.Add(kind);
         var from = new TextBox { Watermark = "From date (YYYY-MM-DD)" };
-        Grid.SetColumn(from, 2);
         filters.Children.Add(from);
         var to = new TextBox { Watermark = "To date (YYYY-MM-DD)" };
-        Grid.SetColumn(to, 3);
         filters.Children.Add(to);
         var category = new ComboBox
         {
             ItemsSource = new[] { "All types", "Images", "Videos", "Documents", "Audio", "Other" },
             SelectedIndex = 0
         };
-        Grid.SetColumn(category, 4);
         filters.Children.Add(category);
         var sourceOptions = _store.GetConversationsAsync().GetAwaiter().GetResult();
         var attachmentRecords = _store.GetAttachmentsAsync().GetAwaiter().GetResult();
@@ -563,9 +606,33 @@ public partial class MainWindow : Window
             ItemsSource = new[] { "All sources" }.Concat(sourceOptions.Select(item => item.Title)).ToArray(),
             SelectedIndex = 0
         };
-        Grid.SetColumn(source, 5);
         filters.Children.Add(source);
-        root.Children.Add(filters);
+        kind.HorizontalAlignment = HorizontalAlignment.Stretch;
+        category.HorizontalAlignment = HorizontalAlignment.Stretch;
+        source.HorizontalAlignment = HorizontalAlignment.Stretch;
+        Grid.SetColumn(search, 0);
+        Grid.SetColumnSpan(search, 3);
+        Grid.SetColumn(kind, 0);
+        Grid.SetRow(kind, 1);
+        Grid.SetColumn(from, 1);
+        Grid.SetRow(from, 1);
+        Grid.SetColumn(to, 2);
+        Grid.SetRow(to, 1);
+        Grid.SetColumn(category, 0);
+        Grid.SetRow(category, 2);
+        Grid.SetColumn(source, 1);
+        Grid.SetRow(source, 2);
+        Grid.SetColumnSpan(source, 2);
+        root.Children.Add(new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#192532")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#2A3B4D")),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(14),
+            Margin = new Thickness(0, 18, 0, 12),
+            Child = filters
+        });
         var results = new StackPanel { Spacing = 4 };
         root.Children.Add(results);
 
@@ -640,7 +707,9 @@ public partial class MainWindow : Window
             {
                 Padding = new Thickness(14, 11),
                 CornerRadius = new CornerRadius(8),
-                Background = new SolidColorBrush(Color.Parse("#20252D")),
+                Background = new SolidColorBrush(Color.Parse("#192532")),
+                BorderBrush = new SolidColorBrush(Color.Parse("#2A3B4D")),
+                BorderThickness = new Thickness(1),
                 Child = new StackPanel
                 {
                     Spacing = 3,
@@ -849,7 +918,9 @@ public partial class MainWindow : Window
                 Padding = new Thickness(14, 11),
                 Margin = new Thickness(0, 3),
                 CornerRadius = new CornerRadius(8),
-                Background = new SolidColorBrush(Color.Parse("#20252D")),
+                Background = new SolidColorBrush(Color.Parse("#192532")),
+                BorderBrush = new SolidColorBrush(Color.Parse("#2A3B4D")),
+                BorderThickness = new Thickness(1),
                 Child = new StackPanel
                 {
                     Spacing = 5,
@@ -890,7 +961,21 @@ public partial class MainWindow : Window
 
     private static StackPanel Page(string title, string subtitle)
     {
-        var root = new StackPanel { Margin = new Thickness(30, 26, 30, 28), Spacing = 8 };
+        var root = new StackPanel
+        {
+            Margin = new Thickness(32, 30, 32, 30),
+            Spacing = 8,
+            MaxWidth = 1400,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        root.Children.Add(new TextBlock
+        {
+            Text = "ARCHIVE WORKSPACE",
+            FontSize = 10,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = new SolidColorBrush(Color.Parse("#83B9E8")),
+            Margin = new Thickness(0, 0, 0, 2)
+        });
         root.Children.Add(new TextBlock { Text = title, FontSize = 26, FontWeight = FontWeight.SemiBold });
         root.Children.Add(new TextBlock { Text = subtitle, Opacity = 0.62, FontSize = 13 });
         return root;
@@ -899,11 +984,12 @@ public partial class MainWindow : Window
     private static Control StatCard(string title, string value) =>
         new Border
         {
-            Width = 188,
-            Margin = new Thickness(0, 0, 10, 10),
-            Padding = new Thickness(16),
-            CornerRadius = new CornerRadius(9),
-            Background = new SolidColorBrush(Color.Parse("#20252D")),
+            Margin = new Thickness(0, 0, 0, 10),
+            Padding = new Thickness(17),
+            CornerRadius = new CornerRadius(12),
+            Background = new SolidColorBrush(Color.Parse("#192532")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#2A3B4D")),
+            BorderThickness = new Thickness(1),
             Child = new StackPanel
             {
                 Spacing = 6,
@@ -921,7 +1007,9 @@ public partial class MainWindow : Window
             Padding = new Thickness(18),
             Margin = new Thickness(0, 8),
             CornerRadius = new CornerRadius(8),
-            Background = new SolidColorBrush(Color.Parse("#20252D")),
+            Background = new SolidColorBrush(Color.Parse("#192532")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#2A3B4D")),
+            BorderThickness = new Thickness(1),
             Child = new StackPanel
             {
                 Spacing = 5,
@@ -947,6 +1035,8 @@ public partial class MainWindow : Window
     private static Button ActionButton(string text, EventHandler<RoutedEventArgs> action)
     {
         var button = new Button { Content = text, Classes = { "action" } };
+        if (text is "Continue with Telegram" or "Continue" or "Save settings" or "Add conversation")
+            button.Classes.Add("primary");
         button.Click += action;
         return button;
     }
