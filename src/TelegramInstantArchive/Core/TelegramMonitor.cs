@@ -196,12 +196,23 @@ public sealed class TelegramMonitor : IAsyncDisposable
             if (!configured.Any(item => item.PeerId == peerId && item.Enabled))
                 return;
 
-            var saved = await _store.SaveMessageAsync(new ArchivedMessage(
+            var archivedMessage = new ArchivedMessage(
                 message.ID, peerId, kind, chat.Title, message.message ?? string.Empty,
                 new DateTimeOffset(DateTime.SpecifyKind(message.date, DateTimeKind.Utc)),
-                message.grouped_id == 0 ? null : message.grouped_id.ToString()), _shutdown.Token);
+                message.grouped_id == 0 ? null : message.grouped_id.ToString());
+            var saved = await _store.SaveMessageAsync(archivedMessage, _shutdown.Token);
             if (saved)
+            {
+                try
+                {
+                    await ArchiveFileLayout.WriteMessageAsync(_settings.ArchiveRoot, archivedMessage, _shutdown.Token);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    await _logger.WriteAsync("Warning", "Could not write the message text copy.", exception);
+                }
                 Archived?.Invoke($"New message archived from {chat.Title}.");
+            }
             if (TryGetMedia(message, out var media, out var suggestedName, out var category, out var mimeType))
             {
                 var fileName = SafeFileName(suggestedName);
@@ -209,7 +220,7 @@ public sealed class TelegramMonitor : IAsyncDisposable
                     fileName += ExtensionForMime(mimeType);
                 if (!await _store.IsAttachmentCompletedAsync(peerId, kind, message.ID, fileName, _shutdown.Token))
                 {
-                    var target = GetTargetPath(chat, kind, category, fileName);
+                    var target = GetTargetPath(chat, kind, message.ID, category, fileName);
                     if (!IsCategoryEnabled(category))
                     {
                         await _store.SaveAttachmentAsync(new AttachmentRecord(
@@ -413,7 +424,7 @@ public sealed class TelegramMonitor : IAsyncDisposable
                         }, cancellationToken);
                         continue;
                     }
-                    var target = item.LocalPath ?? GetTargetPath(chat, item.PeerKind, category, item.FileName);
+                    var target = GetTargetPath(chat, item.PeerKind, item.MessageId, category, item.FileName);
                     QueueDownload(
                         message, chat, item.PeerId, item.PeerKind, media,
                         item.FileName, target, item.Category);
@@ -428,10 +439,9 @@ public sealed class TelegramMonitor : IAsyncDisposable
     }
 
     private string GetTargetPath(
-        TelegramConversation chat, string kind, string category, string fileName) =>
-        Path.Combine(_settings.ArchiveRoot,
-            kind == "group" ? "Groups" : "Channels",
-            SafePathSegment(chat.Title), "Messages", category, fileName);
+        TelegramConversation chat, string kind, long messageId, string category, string fileName) =>
+        ArchiveFileLayout.AttachmentPath(_settings.ArchiveRoot, kind, chat.Title, chat.PeerId,
+            messageId, category, fileName);
 
     private static string GetPeerTypeForKind(ChatBase chat) =>
         chat is Channel ? "channel-peer" : "group-peer";

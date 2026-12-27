@@ -205,7 +205,7 @@ public sealed class ArchiveStore : IDisposable
     public async Task<IReadOnlyList<ArchivedMessage>> SearchMessagesAsync(
         string? search, string? peerKind, DateTimeOffset? from, DateTimeOffset? to,
         string? category = null, string? sourceName = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, int limit = 500)
     {
         await using var connection = await OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
@@ -222,8 +222,9 @@ public sealed class ArchiveStore : IDisposable
                     WHERE a.peer_id=messages.peer_id AND a.peer_kind=messages.peer_kind
                       AND a.message_id=messages.message_id AND a.category=$category
               ))
-            ORDER BY sent_at DESC LIMIT 500;
+            ORDER BY sent_at DESC LIMIT $limit;
             """;
+        command.Parameters.AddWithValue("$limit", limit);
         command.Parameters.AddWithValue("$search", (object?)search ?? DBNull.Value);
         command.Parameters.AddWithValue("$pattern", search is null ? DBNull.Value : $"%{EscapeLike(search)}%");
         command.Parameters.AddWithValue("$kind", (object?)peerKind ?? DBNull.Value);
@@ -242,15 +243,16 @@ public sealed class ArchiveStore : IDisposable
     }
 
     public async Task<IReadOnlyList<AttachmentRecord>> GetAttachmentsAsync(
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, int limit = 500)
     {
         await using var connection = await OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT id, peer_id, peer_kind, message_id, source_name, file_name, category,
                 local_path, size, state, attempts, error
-            FROM attachments ORDER BY id DESC LIMIT 500;
+            FROM attachments ORDER BY id DESC LIMIT $limit;
             """;
+        command.Parameters.AddWithValue("$limit", limit);
         var result = new List<AttachmentRecord>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
@@ -339,6 +341,7 @@ public sealed class ArchiveStore : IDisposable
         await using var destination = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = destinationPath,
+            Pooling = false,
             Mode = SqliteOpenMode.ReadWriteCreate
         }.ToString());
         await destination.OpenAsync(cancellationToken);

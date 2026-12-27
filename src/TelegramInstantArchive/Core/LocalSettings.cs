@@ -27,8 +27,9 @@ public sealed class LocalSettings
             if (!File.Exists(_path))
                 return ArchiveSettings.Default(Path.GetDirectoryName(_path)!);
             await using var stream = File.OpenRead(_path);
-            return await JsonSerializer.DeserializeAsync<ArchiveSettings>(stream, JsonOptions, cancellationToken)
+            var settings = await JsonSerializer.DeserializeAsync<ArchiveSettings>(stream, JsonOptions, cancellationToken)
                 ?? ArchiveSettings.Default(Path.GetDirectoryName(_path)!);
+            return settings with { ArchiveRoot = ArchiveFileLayout.Root };
         }
         finally
         {

@@ -24,7 +24,8 @@ public partial class App : Application
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "TelegramInstantArchive");
             Directory.CreateDirectory(DataDirectory);
-            Store = new ArchiveStore(Path.Combine(DataDirectory, "archive.db"));
+            ArchiveFileLayout.PrepareAsync(DataDirectory).GetAwaiter().GetResult();
+            Store = new ArchiveStore(Path.Combine(ArchiveFileLayout.Root, "archive.db"));
             Store.InitializeAsync().GetAwaiter().GetResult();
             _mainWindow = new MainWindow();
             desktop.MainWindow = _mainWindow;

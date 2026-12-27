@@ -63,7 +63,7 @@ public sealed record ArchiveSettings(
     public bool BackupDatabase { get; init; }
 
     public static ArchiveSettings Default(string localDataDirectory) => new(
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "TelegramArchive"),
+        Path.Combine(AppContext.BaseDirectory, "archived"),
         3,
         true,
         false,

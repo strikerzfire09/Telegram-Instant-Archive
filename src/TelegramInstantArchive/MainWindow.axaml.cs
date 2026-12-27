@@ -746,8 +746,12 @@ public partial class MainWindow : Window
             try
             {
                 var paths = await _store.GetArchiveFilePathsAsync();
-                foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
-                    if (File.Exists(path))
+                var messages = await _store.SearchMessagesAsync(null, null, null, null, limit: -1);
+                var rootPath = Path.GetFullPath(ArchiveFileLayout.Root).TrimEnd(Path.DirectorySeparatorChar)
+                    + Path.DirectorySeparatorChar;
+                foreach (var path in paths.Concat(messages.Select(message =>
+                             ArchiveFileLayout.MessageTextPath(rootPath, message))).Distinct(StringComparer.OrdinalIgnoreCase))
+                    if (Path.GetFullPath(path).StartsWith(rootPath, StringComparison.OrdinalIgnoreCase) && File.Exists(path))
                         File.Delete(path);
                 await _store.ClearArchivedContentAsync();
                 RenderPage();
@@ -772,7 +776,7 @@ public partial class MainWindow : Window
             Opacity = 0.72,
             Margin = new Thickness(0, 12, 0, 16)
         });
-        var archiveRoot = new TextBox { Text = _settings.ArchiveRoot, Width = 580 };
+        var archiveRoot = new TextBox { Text = ArchiveFileLayout.Root, Width = 580, IsReadOnly = true };
         root.Children.Add(Labelled("Archive location", archiveRoot));
         var concurrent = new NumericUpDown { Minimum = 1, Maximum = 10, Value = _settings.MaxConcurrentDownloads, Width = 120 };
         root.Children.Add(Labelled("Maximum concurrent downloads", concurrent));
@@ -810,7 +814,7 @@ public partial class MainWindow : Window
             {
                 _settings = _settings with
                 {
-                    ArchiveRoot = string.IsNullOrWhiteSpace(archiveRoot.Text) ? _settings.ArchiveRoot : Path.GetFullPath(archiveRoot.Text),
+                    ArchiveRoot = ArchiveFileLayout.Root,
                     MaxConcurrentDownloads = (int)(concurrent.Value ?? 3),
                     StorageLimitBytes = (long)((storageLimit.Value ?? 0) * 1024 * 1024 * 1024),
                     NotificationsEnabled = notifications.IsChecked == true,
@@ -883,12 +887,19 @@ public partial class MainWindow : Window
                 .TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             if (Path.GetFullPath(path).StartsWith(archiveRoot, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Choose an export path outside the archive folder.");
-            ZipFile.CreateFromDirectory(_settings.ArchiveRoot, path, CompressionLevel.Optimal, false);
             var metadataPath = Path.Combine(Path.GetTempPath(), $"tia-export-{Guid.NewGuid():N}.db");
             try
             {
                 await _store.BackupDatabaseAsync(metadataPath);
-                using var archive = ZipFile.Open(path, ZipArchiveMode.Update);
+                using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
+                foreach (var file in Directory.EnumerateFiles(_settings.ArchiveRoot, "*", SearchOption.AllDirectories))
+                {
+                    var relative = Path.GetRelativePath(_settings.ArchiveRoot, file);
+                    if (relative is "archive.db" or "archive.db-wal" or "archive.db-shm" ||
+                        (!relative.Contains(Path.DirectorySeparatorChar) && relative.StartsWith("archive-migration-", StringComparison.Ordinal)))
+                        continue;
+                    archive.CreateEntryFromFile(file, relative, CompressionLevel.Optimal);
+                }
                 archive.CreateEntryFromFile(metadataPath, "metadata/archive.db", CompressionLevel.Optimal);
             }
             finally
