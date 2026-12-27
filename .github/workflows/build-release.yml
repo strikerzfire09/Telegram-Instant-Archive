@@ -1,0 +1,116 @@
+name: Build and release desktop apps
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'TelegramInstantArchive.sln'
+      - '.github/**'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'TelegramInstantArchive.sln'
+      - '.github/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v6
+        id: sdk
+        with:
+          dotnet-version: '8.0.x'
+      - name: Select .NET 8 SDK
+        shell: bash
+        run: printf '{"sdk":{"version":"%s"}}\n' "${{ steps.sdk.outputs.dotnet-version }}" > global.json
+      - name: Run tests
+        run: dotnet test tests/TelegramInstantArchive.Tests/TelegramInstantArchive.Tests.csproj -c Release
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+            framework: net8.0-windows10.0.17763.0
+          - os: ubuntu-latest
+            rid: linux-x64
+            framework: net8.0
+          - os: macos-latest
+            rid: osx-arm64
+            framework: net8.0
+          - os: macos-latest
+            rid: osx-x64
+            framework: net8.0
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v6
+        id: sdk
+        with:
+          dotnet-version: '8.0.x'
+      - name: Select .NET 8 SDK
+        shell: bash
+        run: printf '{"sdk":{"version":"%s"}}\n' "${{ steps.sdk.outputs.dotnet-version }}" > global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Publish self-contained app
+        shell: bash
+        run: >-
+          dotnet publish src/TelegramInstantArchive/TelegramInstantArchive.csproj
+          -c Release -f "${{ matrix.framework }}" -r "${{ matrix.rid }}"
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:DebugSymbols=false -p:DebugType=None
+          -o publish-output
+      - name: Package app
+        run: python .github/scripts/package.py "${{ matrix.rid }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ matrix.rid }}
+          path: release-assets/*
+          if-no-files-found: error
+
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: app-*
+          path: release-assets
+          merge-multiple: true
+      - name: Summarize changes
+        env:
+          RELEASE_TAG: build-${{ github.run_number }}
+        run: python3 .github/scripts/release-notes.py
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: build-${{ github.run_number }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" release-assets/* --clobber
+            gh release edit "$RELEASE_TAG" --title "Telegram Archive $RELEASE_TAG" --notes-file release-notes.md
+          else
+            gh release create "$RELEASE_TAG" release-assets/* --target "$GITHUB_SHA" \
+              --title "Telegram Archive $RELEASE_TAG" --notes-file release-notes.md
+          fi
