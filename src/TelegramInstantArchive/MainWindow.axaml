@@ -1,0 +1,71 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="TelegramInstantArchive.MainWindow"
+        Title="Telegram Instant Archive"
+        Width="1200" Height="790"
+        MinWidth="900" MinHeight="620"
+        WindowStartupLocation="CenterScreen">
+  <Window.Styles>
+    <Style Selector="Button.nav">
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Padding" Value="16,12" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="Margin" Value="0,2" />
+    </Style>
+    <Style Selector="Button.nav.active">
+      <Setter Property="Background" Value="#243447" />
+      <Setter Property="Foreground" Value="#8CC7FF" />
+    </Style>
+    <Style Selector="Button.action">
+      <Setter Property="Padding" Value="14,9" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="MinWidth" Value="90" />
+    </Style>
+  </Window.Styles>
+  <Grid RowDefinitions="68,*,32" ColumnDefinitions="240,*">
+    <Border Grid.Row="0" Grid.ColumnSpan="2" Padding="24,0" BorderThickness="0,0,0,1"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <Grid ColumnDefinitions="*,Auto,Auto" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+          <Border Width="34" Height="34" CornerRadius="10" Background="#2B6CB0">
+            <TextBlock Text="T" Foreground="White" FontSize="20" FontWeight="Bold"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <StackPanel Spacing="1">
+            <TextBlock Text="Telegram Instant Archive" FontWeight="SemiBold" FontSize="16" />
+            <TextBlock Text="Private, local-first message archive" FontSize="11" Opacity="0.62" />
+          </StackPanel>
+        </StackPanel>
+        <TextBlock x:Name="StatusText" Grid.Column="1" Text="Not connected"
+                   VerticalAlignment="Center" Margin="0,0,16,0" Opacity="0.72" />
+        <Button x:Name="ConnectionButton" Grid.Column="2" Classes="action"
+                Content="Connect" Click="Connection_Click" />
+      </Grid>
+    </Border>
+    <Border Grid.Row="1" Grid.Column="0" Padding="12,20" BorderThickness="0,0,1,0"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <StackPanel Spacing="4">
+        <TextBlock Text="WORKSPACE" FontSize="10" FontWeight="SemiBold" Opacity="0.52"
+                   Margin="12,0,0,8" />
+        <Button Classes="nav" Tag="Login" Content="↗   Telegram sign-in" Click="Navigation_Click" />
+        <Button Classes="nav" Tag="Dashboard" Content="◫   Dashboard" Click="Navigation_Click" />
+        <Button Classes="nav" Tag="Channels" Content="◉   Monitored Channels" Click="Navigation_Click" />
+        <Button Classes="nav" Tag="Groups" Content="◎   Monitored Groups" Click="Navigation_Click" />
+        <Button Classes="nav" Tag="Archive" Content="▤   Message Archive" Click="Navigation_Click" />
+        <Button Classes="nav" Tag="Downloads" Content="⇩   Download Manager" Click="Navigation_Click" />
+        <Button Classes="nav" Tag="Storage" Content="◷   Storage Statistics" Click="Navigation_Click" />
+        <Separator Margin="8,14" />
+        <Button Classes="nav" Tag="Settings" Content="⚙   Settings" Click="Navigation_Click" />
+      </StackPanel>
+    </Border>
+    <ContentControl x:Name="PageContent" Grid.Row="1" Grid.Column="1" />
+    <Border Grid.Row="2" Grid.ColumnSpan="2" Padding="16,0" BorderThickness="0,1,0,0"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <TextBlock Text="Your archive stays on this device" FontSize="11" Opacity="0.55"
+                 VerticalAlignment="Center" />
+    </Border>
+  </Grid>
+</Window>
