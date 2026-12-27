@@ -46,7 +46,7 @@ public partial class App : Application
             menu.Items.Add(open);
             menu.Items.Add(new NativeMenuItemSeparator());
             menu.Items.Add(exit);
-            var iconStream = AssetLoader.Open(new Uri("avares://TelegramInstantArchive/Assets/app.ico"));
+            var iconStream = AssetLoader.Open(new Uri("avares://TelegramInstantArchive/Assets/Lock.png"));
             var trayIcon = new TrayIcon
             {
                 Icon = new WindowIcon(iconStream),

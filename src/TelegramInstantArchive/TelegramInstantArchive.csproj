@@ -8,6 +8,7 @@
     <LangVersion>12</LangVersion>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\telegram-archiver.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
