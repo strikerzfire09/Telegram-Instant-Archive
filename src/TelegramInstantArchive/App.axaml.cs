@@ -32,12 +32,13 @@ public partial class App : Application
 
             var menu = new NativeMenu();
             var open = new NativeMenuItem("Open Telegram Instant Archive");
-            open.Click += (_, _) =>
+            void ShowArchiveWindow()
             {
                 _mainWindow.Show();
                 _mainWindow.WindowState = Avalonia.Controls.WindowState.Normal;
                 _mainWindow.Activate();
-            };
+            }
+            open.Click += (_, _) => ShowArchiveWindow();
             var exit = new NativeMenuItem("Exit");
             exit.Click += async (_, _) =>
             {
@@ -54,6 +55,7 @@ public partial class App : Application
                 ToolTipText = "Telegram Instant Archive",
                 Menu = menu
             };
+            trayIcon.Clicked += (_, _) => ShowArchiveWindow();
             TrayIcon.SetIcons(this, new TrayIcons { trayIcon });
             desktop.Exit += (_, _) => Store.Dispose();
         }

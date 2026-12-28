@@ -1164,8 +1164,13 @@ internal sealed class ConversationPickerWindow : Window
         Title = "Add Telegram conversations";
         Width = 560;
         Height = 560;
+        MinWidth = 360;
+        MinHeight = 300;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        var list = new ListBox { Margin = new Thickness(0, 10), MinHeight = 350 };
+        var list = new ListBox { Margin = new Thickness(0, 10) };
+        ScrollViewer.SetVerticalScrollBarVisibility(list, Avalonia.Controls.Primitives.ScrollBarVisibility.Visible);
+        ScrollViewer.SetHorizontalScrollBarVisibility(list, Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled);
+        var checks = new List<CheckBox>();
         foreach (var conversation in conversations)
         {
             var check = new CheckBox
@@ -1174,10 +1179,32 @@ internal sealed class ConversationPickerWindow : Window
                 Tag = conversation,
                 Padding = new Thickness(8, 6)
             };
+            checks.Add(check);
             list.Items.Add(check);
         }
-        var root = new StackPanel { Margin = new Thickness(20), Spacing = 8 };
-        root.Children.Add(new TextBlock { Text = "Select conversations to monitor", FontSize = 18, FontWeight = FontWeight.SemiBold });
+        var root = new Grid
+        {
+            Margin = new Thickness(20),
+            RowDefinitions = new RowDefinitions("Auto,*,Auto")
+        };
+        var header = new StackPanel { Spacing = 8 };
+        header.Children.Add(new TextBlock { Text = "Select conversations to monitor", FontSize = 18, FontWeight = FontWeight.SemiBold });
+        var search = new TextBox { Watermark = "Search conversations..." };
+        search.TextChanged += (_, _) =>
+        {
+            var query = search.Text?.Trim() ?? string.Empty;
+            list.Items.Clear();
+            foreach (var check in checks)
+            {
+                var conversation = (TelegramConversation)check.Tag!;
+                if (query.Length == 0 || conversation.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                    conversation.Username?.Contains(query, StringComparison.OrdinalIgnoreCase) == true)
+                    list.Items.Add(check);
+            }
+        };
+        header.Children.Add(search);
+        root.Children.Add(header);
+        Grid.SetRow(list, 1);
         root.Children.Add(list);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, Spacing = 8 };
         var cancel = new Button { Content = "Cancel" };
@@ -1185,7 +1212,7 @@ internal sealed class ConversationPickerWindow : Window
         cancel.Click += (_, _) => Close((IReadOnlyList<TelegramConversation>?)null);
         add.Click += (_, _) =>
         {
-            var selected = list.Items.OfType<CheckBox>()
+            var selected = checks
                 .Where(check => check.IsChecked == true)
                 .Select(check => (TelegramConversation)check.Tag!)
                 .ToArray();
@@ -1193,6 +1220,7 @@ internal sealed class ConversationPickerWindow : Window
         };
         buttons.Children.Add(cancel);
         buttons.Children.Add(add);
+        Grid.SetRow(buttons, 2);
         root.Children.Add(buttons);
         Content = root;
     }
