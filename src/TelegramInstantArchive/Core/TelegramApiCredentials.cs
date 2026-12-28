@@ -1,38 +1,77 @@
+using System.Globalization;
+
 namespace TelegramInstantArchive.Core;
 
 public sealed record TelegramApiCredentials(string ApiId, string ApiHash)
 {
+    public static bool TryCreate(string? apiId, string? apiHash, out TelegramApiCredentials? credentials)
+    {
+        apiId = apiId?.Trim();
+        apiHash = apiHash?.Trim();
+        if (int.TryParse(apiId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var numericApiId) &&
+            numericApiId > 0 && !string.IsNullOrWhiteSpace(apiHash) && apiHash.Length >= 20)
+        {
+            credentials = new TelegramApiCredentials(numericApiId.ToString(CultureInfo.InvariantCulture), apiHash);
+            return true;
+        }
+
+        credentials = null;
+        return false;
+    }
+
     public static bool TryLoad(out TelegramApiCredentials? credentials, out string error) =>
         TryLoad(out credentials, out error, null);
 
     internal static bool TryLoad(
         out TelegramApiCredentials? credentials,
         out string error,
-        string? dotenvPath)
+        string? dotenvPath) =>
+        TryLoad(out credentials, out error, dotenvPath, Environment.GetEnvironmentVariable);
+
+    internal static bool TryLoad(
+        out TelegramApiCredentials? credentials,
+        out string error,
+        string? dotenvPath,
+        Func<string, string?> environmentReader)
     {
-        if (!TryLoadDotEnv(dotenvPath, out error))
+        var environmentApiId = environmentReader("TELEGRAM_API_ID");
+        var environmentApiHash = environmentReader("TELEGRAM_API_HASH");
+        if (TryCreate(environmentApiId, environmentApiHash, out credentials))
+        {
+            error = string.Empty;
+            return true;
+        }
+
+        if (!TryLoadDotEnv(dotenvPath, out var dotenvValues, out error))
         {
             credentials = null;
             return false;
         }
 
-        var apiId = Environment.GetEnvironmentVariable("TELEGRAM_API_ID")?.Trim();
-        var apiHash = Environment.GetEnvironmentVariable("TELEGRAM_API_HASH")?.Trim();
-        if (int.TryParse(apiId, out var numericApiId) && numericApiId > 0 &&
-            !string.IsNullOrWhiteSpace(apiHash) && apiHash.Length >= 20)
+        var apiId = environmentApiId;
+        var apiHash = environmentApiHash;
+        if (string.IsNullOrWhiteSpace(apiId))
+            dotenvValues.TryGetValue("TELEGRAM_API_ID", out apiId);
+        if (string.IsNullOrWhiteSpace(apiHash))
+            dotenvValues.TryGetValue("TELEGRAM_API_HASH", out apiHash);
+
+        if (TryCreate(apiId, apiHash, out credentials))
         {
-            credentials = new TelegramApiCredentials(numericApiId.ToString(), apiHash);
             error = string.Empty;
             return true;
         }
 
         credentials = null;
-        error = "Telegram sign-in is not configured in this app build. The app publisher must provision its Telegram API credentials.";
+        error = "Telegram API credentials are not configured or are invalid.";
         return false;
     }
 
-    private static bool TryLoadDotEnv(string? path, out string error)
+    private static bool TryLoadDotEnv(
+        string? path,
+        out Dictionary<string, string> values,
+        out string error)
     {
+        values = new Dictionary<string, string>(StringComparer.Ordinal);
         error = string.Empty;
         path ??= FindDotEnvPath();
         if (path is null)
@@ -54,8 +93,7 @@ public sealed record TelegramApiCredentials(string ApiId, string ApiHash)
                     continue;
 
                 var name = line[..separator].Trim();
-                if (name is not ("TELEGRAM_API_ID" or "TELEGRAM_API_HASH") ||
-                    !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(name)))
+                if (name is not ("TELEGRAM_API_ID" or "TELEGRAM_API_HASH"))
                     continue;
 
                 var value = line[(separator + 1)..].Trim();
@@ -64,7 +102,7 @@ public sealed record TelegramApiCredentials(string ApiId, string ApiHash)
                      (value[0] == '\'' && value[^1] == '\'')))
                     value = value[1..^1];
 
-                Environment.SetEnvironmentVariable(name, value);
+                values.TryAdd(name, value);
             }
         }
         catch (IOException exception)

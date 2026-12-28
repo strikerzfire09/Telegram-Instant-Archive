@@ -104,21 +104,14 @@ dotnet run --project src/TelegramInstantArchive/TelegramInstantArchive.csproj --
 
 ## 🔑 Telegram Account Setup
 
-Connecting your Telegram account is straightforward.
+If valid API credentials are already available through process environment variables or the existing `.env` file, the app opens directly to Telegram sign-in. Otherwise, the first launch displays **Configure Telegram API**.
 
-1. Launch Telegram Instant Archive.
-2. Select **Telegram Sign-in**.
-3. Enter your Telegram phone number.
-4. Complete the verification process.
-5. Enter your two-step verification password if requested.
-6. Navigate to **Monitored Channels** or **Monitored Groups**.
-7. Select the conversations you want to archive.
-8. Enable monitoring.
+1. If prompted, obtain your API ID and API Hash from [Telegram's developer portal](https://my.telegram.org) and enter them in the app. They are stored in the operating-system credential store (Windows Credential Manager, macOS Keychain, or Linux Secret Service).
+2. Select **Continue with Telegram**, enter your phone number, and complete Telegram's verification process.
+3. Enter your two-step verification password if requested.
+4. Navigate to **Monitored Channels** or **Monitored Groups**, select conversations, and enable monitoring.
 
-The application uses Telegram API configuration supplied by its publisher. Regular users do not need to register their own Telegram API application or manually enter API credentials.
-
-> [!NOTE]
-> If Telegram sign-in reports that the application is not configured, the publisher must configure the Telegram API credentials before sign-in can work.
+On Linux, a Secret Service-compatible credential service must be available to save credentials. The app does not fall back to storing credentials in a plain-text file.
 
 ### Developer Configuration
 
@@ -132,7 +125,7 @@ TELEGRAM_API_ID=your_api_id
 TELEGRAM_API_HASH=your_api_hash
 ```
 
-The application reads `.env` from the repository root or executable directory.
+The application checks process environment variables first, then `.env` from the repository root or executable directory, then credentials saved in the operating-system credential store. The actual `.env` file is excluded by `.gitignore`; never commit it.
 
 Process environment variables take precedence.
 
@@ -190,31 +183,34 @@ Your archived content is stored locally.
 
 | Data | Location |
 |:---|:---|
-| Media Archive | `Documents\TelegramArchive` |
-| Windows Application Data | `%LOCALAPPDATA%\TelegramInstantArchive` |
-| macOS / Linux Application Data | OS-specific .NET local application-data directory |
-| Diagnostics | `diagnostics.log` inside the application-data directory |
+| Media archive and archive database | `archived` under the application executable directory |
+| Windows application data | `%LOCALAPPDATA%\TelegramInstantArchive` |
+| macOS / Linux application data | OS-specific .NET local application-data directory |
+| Telegram sessions, saved accounts, settings, and diagnostics | Inside the application-data directory |
+| Database backups | `backups` inside the application-data directory |
 
-The media archive can be relocated through application settings.
+The archive location is currently fixed to the executable directory's `archived` folder; the Settings page displays this location.
 
 ### Archive Organization
 
 The application organizes archived media into conversation-specific directories.
 
 ```text
-TelegramArchive/
+archived/
 │
 ├── Channels/
-│   └── ChannelName/
+│   └── ChannelName [peer ID]/
 │       └── Messages/
+│           ├── Text/
 │           ├── Images/
 │           ├── Videos/
 │           ├── Audio/
 │           └── Documents/
 │
 └── Groups/
-    └── GroupName/
+    └── GroupName [peer ID]/
         └── Messages/
+            ├── Text/
             ├── Images/
             ├── Videos/
             ├── Audio/
@@ -245,6 +241,7 @@ The application is designed to keep archived content on your local device.
 
 - **Local Storage:** Messages, database records, and downloaded media are stored locally.
 - **No Archive Upload:** The application does not upload its archive to a third-party archive server.
+- **Secure API Credentials:** User-configured Telegram API credentials are stored in the operating-system credential store, never in the app's settings files.
 - **Selective Monitoring:** Only conversations explicitly enabled by the user are monitored.
 - **Protected Content:** Messages marked with Telegram's `noforwards` restriction are skipped.
 - **Expiring Content:** Messages with time-to-live or expiration restrictions are skipped.

@@ -49,7 +49,7 @@ public sealed class TelegramMonitor : IAsyncDisposable
 
         if (!int.TryParse(apiId, out var numericApiId) || numericApiId <= 0 ||
             apiHash.Length < 20)
-            throw new ArgumentException("The publisher-provided Telegram app configuration is invalid.");
+            throw new ArgumentException("The Telegram API configuration is invalid.");
 
         StatusChanged?.Invoke("Connecting to Telegram…");
         WTelegram.Client? client = null;

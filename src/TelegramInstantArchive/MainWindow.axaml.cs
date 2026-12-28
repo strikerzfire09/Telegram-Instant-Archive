@@ -4,6 +4,7 @@ using System.Collections.Concurrent;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Notifications;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml;
@@ -25,14 +26,21 @@ public partial class MainWindow : Window
     private readonly string _dataDirectory;
     private readonly LocalSettings _localSettings;
     private readonly TelegramAccountStore _accountStore;
+    private readonly TelegramConfigurationProvider _telegramConfiguration;
     private readonly AppLogger _logger;
     private readonly WindowNotificationManager _notifications;
     private readonly ConcurrentDictionary<(long Peer, long Message), int> _downloadProgress = new();
     private ArchiveSettings _settings;
     private TelegramAccountState _accountState = TelegramAccountState.Empty;
+    private TelegramApiCredentials? _apiCredentials;
     private TelegramMonitor? _monitor;
-    private string _page = "Login";
+    private string _page = "LoadingConfiguration";
     private string? _loginError;
+    private string? _configurationError;
+    private decimal? _apiIdValue;
+    private string _apiHashInput = string.Empty;
+    private bool _showApiHash;
+    private string _returnAfterConfiguration = "Login";
     private string _loginPhoneNumber = string.Empty;
     private string? _pendingPhoneNumber;
     public bool AllowClose { get; set; }
@@ -46,6 +54,7 @@ public partial class MainWindow : Window
         _dataDirectory = dataDirectory;
         _localSettings = new LocalSettings(dataDirectory);
         _accountStore = new TelegramAccountStore(dataDirectory);
+        _telegramConfiguration = new TelegramConfigurationProvider(new LatchkeySecureCredentialStore());
         _logger = new AppLogger(dataDirectory);
         _settings = ArchiveSettings.Default(dataDirectory);
         _notifications = new WindowNotificationManager(this)
@@ -74,10 +83,21 @@ public partial class MainWindow : Window
                 if (!File.Exists(backupPath))
                     await _store.BackupDatabaseAsync(backupPath);
             }
+            try
+            {
+                _apiCredentials = await _telegramConfiguration.GetCredentialsAsync();
+            }
+            catch (TelegramCredentialStorageException exception)
+            {
+                _configurationError = exception.Message;
+            }
+            if (_apiCredentials is null && _configurationError is null)
+                _configurationError = _telegramConfiguration.ConfigurationError;
+            _page = InitialPageFor(_apiCredentials);
             RenderPage();
             if (_settings.StartWithWindows)
                 SetWindowsStartup(true);
-            if (_settings.StartMonitoringOnLaunch)
+            if (_settings.StartMonitoringOnLaunch && _apiCredentials is not null)
                 await StartConnectionAsync();
         }
         catch (Exception exception)
@@ -116,12 +136,17 @@ public partial class MainWindow : Window
     {
         if (sender is Button { Tag: string page })
         {
-            _page = page;
+            _page = page == "Login" && _apiCredentials is null
+                ? "ApiConfiguration"
+                : page;
             _loginError = null;
             UpdateNavigationSelection();
             RenderPage();
         }
     }
+
+    internal static string InitialPageFor(TelegramApiCredentials? credentials) =>
+        credentials is null ? "ApiConfiguration" : "Login";
 
     private async void Connection_Click(object? sender, RoutedEventArgs e)
     {
@@ -141,12 +166,23 @@ public partial class MainWindow : Window
 
     private async Task StartConnectionAsync(string? phoneNumber = null)
     {
-        if (!TelegramApiCredentials.TryLoad(out var credentials, out var error))
+        try
         {
-            _loginError = error;
-            _page = "Login";
+            _apiCredentials ??= await _telegramConfiguration.GetCredentialsAsync();
+        }
+        catch (TelegramCredentialStorageException exception)
+        {
+            _configurationError = exception.Message;
+            _page = "ApiConfiguration";
             RenderPage();
-            SetStatus("Sign-in unavailable");
+            return;
+        }
+
+        if (_apiCredentials is null)
+        {
+            _page = "ApiConfiguration";
+            RenderPage();
+            SetStatus("API configuration required");
             return;
         }
 
@@ -167,7 +203,7 @@ public partial class MainWindow : Window
 
         var accountId = _accountState.SelectedAccountId
             ?? throw new InvalidOperationException("No Telegram account is selected.");
-        await ConnectAsync(credentials!.ApiId, credentials.ApiHash, phoneNumber, accountId);
+        await ConnectAsync(_apiCredentials.ApiId, _apiCredentials.ApiHash, phoneNumber, accountId);
     }
 
     private async Task ConnectAccountAsync(string accountId)
@@ -228,10 +264,12 @@ public partial class MainWindow : Window
             SetConnectionButton("Connect");
             if (!wasCancelled)
             {
-                await _logger.WriteAsync("Error", "Telegram connection failed.", exception);
-                _loginError = exception.Message;
+                await _logger.WriteAsync(
+                    "Error",
+                    $"Telegram connection failed ({exception.GetType().Name}).");
+                _loginError = "Could not connect to Telegram. Check your API credentials and internet connection, then try again.";
                 RenderPage();
-                ShowNotification("Connection failed", exception.Message);
+                ShowNotification("Connection failed", _loginError);
             }
         }
         finally
@@ -268,6 +306,8 @@ public partial class MainWindow : Window
             ?? throw new InvalidOperationException("The main page host was not found in the window layout.");
         host.Content = _page switch
         {
+            "LoadingConfiguration" => BuildLoadingConfigurationPage(),
+            "ApiConfiguration" => BuildApiConfigurationPage(),
             "Login" => BuildLoginPage(),
             "Channels" => BuildConversationsPage(false),
             "Groups" => BuildConversationsPage(true),
@@ -280,9 +320,213 @@ public partial class MainWindow : Window
         UpdateNavigationSelection();
     }
 
+    private Control BuildLoadingConfigurationPage() =>
+        new StackPanel
+        {
+            Spacing = 12,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new ProgressBar { IsIndeterminate = true, Width = 220 },
+                new TextBlock { Text = "Loading Telegram configuration…", Opacity = 0.72 }
+            }
+        };
+
+    private Control BuildApiConfigurationPage()
+    {
+        var content = new StackPanel
+        {
+            Width = 500,
+            Spacing = 12,
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        content.Children.Add(new TextBlock
+        {
+            Text = "Configure Telegram API",
+            FontSize = 30,
+            FontWeight = FontWeight.SemiBold
+        });
+        content.Children.Add(new TextBlock
+        {
+            Text = "To connect your Telegram account, Telegram Instant Archive needs your Telegram API credentials. These credentials are provided by Telegram and are stored securely on your device.",
+            FontSize = 14,
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.76
+        });
+        content.Children.Add(new TextBlock
+        {
+            Text = "API ID",
+            FontWeight = FontWeight.SemiBold,
+            Margin = new Thickness(0, 6, 0, -8)
+        });
+        var apiId = new NumericUpDown
+        {
+            Minimum = 1,
+            Maximum = int.MaxValue,
+            Increment = 1,
+            FormatString = "0",
+            Value = _apiIdValue,
+            Width = 500,
+            MinHeight = 42
+        };
+        apiId.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == NumericUpDown.ValueProperty)
+                _apiIdValue = apiId.Value;
+        };
+        content.Children.Add(apiId);
+        content.Children.Add(new TextBlock
+        {
+            Text = "API Hash",
+            FontWeight = FontWeight.SemiBold,
+            Margin = new Thickness(0, 6, 0, -8)
+        });
+        var apiHash = new TextBox
+        {
+            Text = _apiHashInput,
+            PasswordChar = _showApiHash ? '\0' : '•',
+            Watermark = "Enter your Telegram API hash",
+            Width = 400,
+            MinHeight = 42
+        };
+        apiHash.TextChanged += (_, _) => _apiHashInput = apiHash.Text ?? string.Empty;
+        var hashActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        hashActions.Children.Add(apiHash);
+        hashActions.Children.Add(ActionButton(_showApiHash ? "Hide" : "Show", (_, _) =>
+        {
+            _showApiHash = !_showApiHash;
+            apiHash.PasswordChar = _showApiHash ? '\0' : '•';
+            ((Button)hashActions.Children[1]).Content = _showApiHash ? "Hide" : "Show";
+        }));
+        content.Children.Add(hashActions);
+        content.Children.Add(new TextBlock
+        {
+            Text = "Don't have your API credentials? Visit Telegram's official developer portal, sign in with your Telegram account, and obtain your API ID and API Hash.",
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 13,
+            Opacity = 0.72
+        });
+        var portalLink = new TextBlock
+        {
+            Text = "https://my.telegram.org",
+            Foreground = new SolidColorBrush(Color.Parse("#7AB8F5")),
+            FontSize = 13,
+            Cursor = new Cursor(StandardCursorType.Hand)
+        };
+        portalLink.PointerPressed += (_, _) => OpenTelegramDeveloperPortal();
+        content.Children.Add(portalLink);
+        if (!string.IsNullOrWhiteSpace(_configurationError))
+        {
+            content.Children.Add(new Border
+            {
+                Padding = new Thickness(12),
+                CornerRadius = new CornerRadius(8),
+                Background = new SolidColorBrush(Color.Parse("#40272B")),
+                Child = new TextBlock
+                {
+                    Text = _configurationError,
+                    TextWrapping = TextWrapping.Wrap
+                }
+            });
+        }
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        actions.Children.Add(ActionButton("Save & Continue", async (_, _) =>
+        {
+            if (apiId.Value is not decimal numericId ||
+                numericId != decimal.Truncate(numericId) ||
+                numericId <= 0 ||
+                numericId > int.MaxValue)
+            {
+                _configurationError = "Enter a valid positive integer API ID.";
+                RenderPage();
+                return;
+            }
+
+            if (!TelegramApiCredentials.TryCreate(
+                    decimal.ToInt32(numericId).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    apiHash.Text,
+                    out var credentials))
+            {
+                _configurationError = "Enter a valid positive integer API ID and a non-empty API hash.";
+                RenderPage();
+                return;
+            }
+
+            try
+            {
+                await _telegramConfiguration.SaveCredentialsAsync(credentials!);
+                var loadedCredentials = await _telegramConfiguration.GetCredentialsAsync();
+                if (loadedCredentials != credentials)
+                {
+                    _configurationError = "Process environment or .env credentials take precedence. Update that configuration source before changing the active API credentials.";
+                    RenderPage();
+                    return;
+                }
+
+                _apiCredentials = loadedCredentials;
+                _configurationError = null;
+                _loginError = null;
+                _apiIdValue = null;
+                _apiHashInput = string.Empty;
+                _page = "Login";
+                SetStatus("Not connected");
+                RenderPage();
+                ShowNotification("Credentials saved", "Credentials were saved securely. Continue by signing in to Telegram.");
+            }
+            catch (TelegramCredentialStorageException exception)
+            {
+                _configurationError = exception.Message;
+                RenderPage();
+            }
+        }));
+        actions.Children.Add(ActionButton(
+            "Open Telegram Developer Portal",
+            (_, _) => OpenTelegramDeveloperPortal()));
+        content.Children.Add(actions);
+        if (_returnAfterConfiguration == "Settings")
+        {
+            content.Children.Add(ActionButton("Back to Settings", (_, _) =>
+            {
+                _page = "Settings";
+                _configurationError = null;
+                RenderPage();
+            }));
+        }
+
+        return new ScrollViewer
+        {
+            Content = new Border
+            {
+                Background = new SolidColorBrush(Color.Parse("#17222E")),
+                BorderBrush = new SolidColorBrush(Color.Parse("#2A3B4D")),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(16),
+                Padding = new Thickness(24),
+                Margin = new Thickness(24),
+                Child = content,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            },
+            VerticalContentAlignment = VerticalAlignment.Center
+        };
+    }
+
+    private void OpenTelegramDeveloperPortal()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("https://my.telegram.org") { UseShellExecute = true });
+        }
+        catch
+        {
+            _configurationError = "Could not open the Telegram developer portal. Visit https://my.telegram.org in your browser.";
+            RenderPage();
+        }
+    }
+
     private Control BuildLoginPage()
     {
-        var configured = TelegramApiCredentials.TryLoad(out _, out var configurationMessage);
         var content = new StackPanel
         {
             Width = 500,
@@ -332,8 +576,7 @@ public partial class MainWindow : Window
             Text = _loginPhoneNumber,
             Watermark = "+1 555 123 4567",
             Width = 500,
-            MinHeight = 42,
-            IsEnabled = configured
+            MinHeight = 42
         };
         phoneNumber.TextChanged += (_, _) => _loginPhoneNumber = phoneNumber.Text?.Trim() ?? string.Empty;
         content.Children.Add(phoneNumber);
@@ -396,29 +639,13 @@ public partial class MainWindow : Window
             {
                 Padding = new Thickness(14),
                 CornerRadius = new CornerRadius(8),
-                Background = new SolidColorBrush(Color.Parse(configured ? "#40272B" : "#41361D")),
+                Background = new SolidColorBrush(Color.Parse("#40272B")),
                 Child = new TextBlock { Text = _loginError, TextWrapping = TextWrapping.Wrap }
-            });
-        }
-        else if (!configured)
-        {
-            content.Children.Add(new Border
-            {
-                Padding = new Thickness(14),
-                CornerRadius = new CornerRadius(8),
-                Background = new SolidColorBrush(Color.Parse("#41361D")),
-                Child = new TextBlock
-                {
-                    Text = configurationMessage,
-                    TextWrapping = TextWrapping.Wrap
-                }
             });
         }
 
         var signIn = ActionButton(
-            configured
-                ? _accountState.Accounts.Count > 0 ? "Add account and sign in" : "Continue with Telegram"
-                : "Sign-in unavailable in this build",
+            _accountState.Accounts.Count > 0 ? "Add account and sign in" : "Continue with Telegram",
             async (_, _) =>
             {
                 var number = phoneNumber.Text?.Trim();
@@ -432,7 +659,6 @@ public partial class MainWindow : Window
                 _loginPhoneNumber = number;
                 await StartConnectionAsync(number);
             });
-        signIn.IsEnabled = configured;
         signIn.HorizontalAlignment = HorizontalAlignment.Stretch;
         content.Children.Add(signIn);
         content.Children.Add(steps);
@@ -837,7 +1063,33 @@ public partial class MainWindow : Window
         var root = Page("Settings", "Archive location, downloads, and privacy preferences");
         root.Children.Add(new TextBlock
         {
-            Text = "You do not need to create Telegram API credentials. The app publisher supplies its Telegram app configuration; this build reads it internally and does not ask you to enter keys.",
+            Text = "Telegram API Configuration",
+            FontSize = 18,
+            FontWeight = FontWeight.SemiBold,
+            Margin = new Thickness(0, 12, 0, 4)
+        });
+        root.Children.Add(new TextBlock
+        {
+            Text = GetTelegramConfigurationStatus(),
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.72
+        });
+        var credentialActions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 10,
+            Margin = new Thickness(0, 10, 0, 16)
+        };
+        credentialActions.Children.Add(ActionButton(
+            "Change API credentials",
+            async (_, _) => await OpenApiConfigurationAsync()));
+        credentialActions.Children.Add(ActionButton(
+            "Remove saved API credentials",
+            async (_, _) => await RemoveSavedApiCredentialsAsync()));
+        root.Children.Add(credentialActions);
+        root.Children.Add(new TextBlock
+        {
+            Text = "When changing credentials, Telegram session files are retained. Telegram may ask you to authenticate again if the new API credentials are not compatible with an existing session.",
             TextWrapping = TextWrapping.Wrap,
             Opacity = 0.72,
             Margin = new Thickness(0, 12, 0, 16)
@@ -909,6 +1161,97 @@ public partial class MainWindow : Window
         actions.Children.Add(ActionButton("Export archive", async (_, _) => await ExportArchiveAsync()));
         root.Children.Add(actions);
         return new ScrollViewer { Content = root };
+    }
+
+    private string GetTelegramConfigurationStatus() =>
+        _apiCredentials is null
+            ? "Not configured. Telegram sign-in is unavailable until API credentials are added."
+            : _telegramConfiguration.CredentialSource switch
+            {
+                TelegramCredentialSource.ProcessEnvironment => "Configured through process environment variables.",
+                TelegramCredentialSource.DotEnv => "Configured through the existing .env file.",
+                TelegramCredentialSource.EnvironmentAndDotEnv => "Configured using process environment variables and .env values.",
+                TelegramCredentialSource.SecureStore => "Configured securely in this device's operating-system credential store.",
+                _ => "Telegram API credentials are available."
+            };
+
+    private async Task OpenApiConfigurationAsync()
+    {
+        if (_apiCredentials is not null &&
+            _telegramConfiguration.CredentialSource is TelegramCredentialSource.ProcessEnvironment
+                or TelegramCredentialSource.DotEnv
+                or TelegramCredentialSource.EnvironmentAndDotEnv)
+        {
+            ShowNotification(
+                "Credentials managed externally",
+                "Process environment and .env credentials take precedence. Update that source to change the active API credentials.");
+            return;
+        }
+
+        try
+        {
+            await DisposeMonitorForConfigurationChangeAsync();
+            _apiHashInput = string.Empty;
+            _configurationError = null;
+            _returnAfterConfiguration = "Settings";
+            _page = "ApiConfiguration";
+            RenderPage();
+        }
+        catch (Exception exception)
+        {
+            await _logger.WriteAsync(
+                "Error",
+                $"Telegram monitor could not be stopped for credential changes ({exception.GetType().Name}).");
+            ShowNotification("Credential change unavailable", "Disconnect from Telegram before changing API credentials.");
+        }
+    }
+
+    private async Task RemoveSavedApiCredentialsAsync()
+    {
+        try
+        {
+            await DisposeMonitorForConfigurationChangeAsync();
+            await _telegramConfiguration.ClearCredentialsAsync();
+            _apiCredentials = await _telegramConfiguration.GetCredentialsAsync();
+            _configurationError = null;
+            if (_apiCredentials is null)
+            {
+                _returnAfterConfiguration = "Settings";
+                _page = "ApiConfiguration";
+            }
+            else
+            {
+                _page = "Settings";
+            }
+            RenderPage();
+            ShowNotification(
+                "Saved credentials removed",
+                _apiCredentials is null
+                    ? "Telegram sign-in now requires API credentials."
+                    : "Securely saved credentials were removed; environment configuration remains active.");
+        }
+        catch (TelegramCredentialStorageException exception)
+        {
+            ShowNotification("Credential removal failed", exception.Message);
+        }
+        catch (Exception exception)
+        {
+            await _logger.WriteAsync(
+                "Error",
+                $"Telegram credentials could not be removed ({exception.GetType().Name}).");
+            ShowNotification("Credential removal failed", "Disconnect from Telegram and try again.");
+        }
+    }
+
+    private async Task DisposeMonitorForConfigurationChangeAsync()
+    {
+        if (_monitor is null)
+            return;
+
+        await _monitor.DisposeAsync();
+        _monitor = null;
+        SetStatus("Disconnected");
+        SetConnectionButton("Connect");
     }
 
     private async Task AddConversationsAsync(string kind)

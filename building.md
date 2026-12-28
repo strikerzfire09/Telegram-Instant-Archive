@@ -78,20 +78,20 @@ For other Linux architectures, use the matching .NET runtime identifier. The Lin
 
 ## Publisher Telegram configuration
 
-Copy `.env.example` to `.env` and set the publisher-provisioned Telegram API ID and hash:
+For local development, copy `.env.example` to `.env` and set your Telegram API ID and hash:
 
 ```dotenv
 TELEGRAM_API_ID=your_api_id
 TELEGRAM_API_HASH=your_api_hash
 ```
 
-The app loads `.env` from the repository root or next to the executable. Values already present in the process environment take precedence. `.env` is ignored by Git; never commit it or require end users to create their own Telegram app credentials. The app can be built and tested without these values, but live sign-in remains unavailable until configured.
+The app loads credentials in this order: process environment variables, `.env` from the repository root or next to the executable, then the operating-system credential store. Process environment values take precedence over `.env`. `.env` is ignored by Git and must never be committed. Release builds do not need credentials; users without environment or `.env` values configure them on first launch, where they are saved to Windows Credential Manager, macOS Keychain, or Linux Secret Service. No plain-text fallback is used.
 
 ## Troubleshooting
 
 - If restore fails, check NuGet connectivity, then rerun `dotnet restore TelegramInstantArchive.sln`.
-- If Telegram sign-in is unavailable, confirm the publisher configured both Telegram environment variables for the app process.
+- If secure credential storage is unavailable, configure the operating-system credential service (on Linux, a Secret Service-compatible keyring must be running).
 - Live sign-in also requires an accessible Telegram account and any requested verification code or two-step password.
-- Runtime data (database, session, settings, and logs) is stored under the OS local application-data directory. Media files are written to the configured archive directory.
+- Telegram sessions, settings, and logs are stored under the OS local application-data directory. The archive database and downloaded media are stored in the `archived` directory beside the executable; database backups are under `backups` in the application-data directory.
 
 See [README.md](README.md) for the application architecture, configuration, privacy behavior, and usage instructions.

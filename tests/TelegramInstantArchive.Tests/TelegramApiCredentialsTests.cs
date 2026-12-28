@@ -6,23 +6,20 @@ namespace TelegramInstantArchive.Tests;
 public sealed class TelegramApiCredentialsTests
 {
     [Fact]
-    public void MissingPublisherConfigurationIsReported()
+    public void MissingConfigurationIsReported()
     {
-        var oldApiId = Environment.GetEnvironmentVariable("TELEGRAM_API_ID");
-        var oldApiHash = Environment.GetEnvironmentVariable("TELEGRAM_API_HASH");
+        var dotenvPath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.env");
         try
         {
-            Environment.SetEnvironmentVariable("TELEGRAM_API_ID", null);
-            Environment.SetEnvironmentVariable("TELEGRAM_API_HASH", null);
+            File.WriteAllText(dotenvPath, string.Empty);
 
-            Assert.False(TelegramApiCredentials.TryLoad(out var credentials, out var error));
+            Assert.False(TelegramApiCredentials.TryLoad(out var credentials, out var error, dotenvPath, _ => null));
             Assert.Null(credentials);
-            Assert.Contains("publisher", error, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("not configured", error, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
-            Environment.SetEnvironmentVariable("TELEGRAM_API_ID", oldApiId);
-            Environment.SetEnvironmentVariable("TELEGRAM_API_HASH", oldApiHash);
+            File.Delete(dotenvPath);
         }
     }
 
