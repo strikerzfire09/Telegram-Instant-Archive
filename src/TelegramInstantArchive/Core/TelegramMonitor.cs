@@ -9,6 +9,7 @@ public sealed class TelegramMonitor : IAsyncDisposable
     private readonly ArchiveStore _store;
     private readonly AppLogger _logger;
     private readonly string _dataDirectory;
+    private readonly string _sessionDirectory;
     private readonly ConcurrentDictionary<(string PeerType, long Id), TelegramConversation> _knownChats = new();
     private readonly ConcurrentDictionary<(string PeerType, long Id), ChatBase> _apiChats = new();
     private readonly ConcurrentDictionary<(string Kind, long Peer, long Message, string File), byte> _queuedFiles = new();
@@ -25,14 +26,16 @@ public sealed class TelegramMonitor : IAsyncDisposable
     public event Action<string>? Archived;
     public event Action<long, long, int>? ProgressChanged;
     public bool IsConnected => _connected;
+    public string? ConnectedAccountName => _client?.User?.ToString();
 
     public TelegramMonitor(
         ArchiveStore store, AppLogger logger, string dataDirectory,
-        ArchiveSettings settings)
+        ArchiveSettings settings, string? sessionDirectory = null)
     {
         _store = store;
         _logger = logger;
         _dataDirectory = dataDirectory;
+        _sessionDirectory = sessionDirectory ?? dataDirectory;
         _settings = settings;
         _downloadSlots = new SemaphoreSlim(Math.Clamp(settings.MaxConcurrentDownloads, 1, 10));
     }
@@ -52,11 +55,12 @@ public sealed class TelegramMonitor : IAsyncDisposable
         WTelegram.Client? client = null;
         try
         {
+            Directory.CreateDirectory(_sessionDirectory);
             string Config(string what) => what switch
             {
                 "api_id" => numericApiId.ToString(),
                 "api_hash" => apiHash,
-                "session_pathname" => Path.Combine(_dataDirectory, "telegram.session"),
+                "session_pathname" => Path.Combine(_sessionDirectory, "telegram.session"),
                 "phone_number" or "verification_code" or "password" or "first_name" or "last_name"
                     or "email" or "email_verification_code" =>
                     Dispatcher.UIThread.CheckAccess()
@@ -69,7 +73,7 @@ public sealed class TelegramMonitor : IAsyncDisposable
             client = new WTelegram.Client(Config);
             _client = client;
             _updates = client.WithUpdateManager(OnUpdate,
-                Path.Combine(_dataDirectory, "telegram-updates.state"));
+                Path.Combine(_sessionDirectory, "telegram-updates.state"));
             await client.LoginUserIfNeeded().WaitAsync(cancellationToken);
 
             var dialogs = await client.Messages_GetAllDialogs().WaitAsync(cancellationToken);

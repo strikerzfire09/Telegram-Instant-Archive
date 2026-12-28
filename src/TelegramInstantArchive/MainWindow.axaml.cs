@@ -24,10 +24,12 @@ public partial class MainWindow : Window
     private readonly ArchiveStore _store;
     private readonly string _dataDirectory;
     private readonly LocalSettings _localSettings;
+    private readonly TelegramAccountStore _accountStore;
     private readonly AppLogger _logger;
     private readonly WindowNotificationManager _notifications;
     private readonly ConcurrentDictionary<(long Peer, long Message), int> _downloadProgress = new();
     private ArchiveSettings _settings;
+    private TelegramAccountState _accountState = TelegramAccountState.Empty;
     private TelegramMonitor? _monitor;
     private string _page = "Login";
     private string? _loginError;
@@ -43,6 +45,7 @@ public partial class MainWindow : Window
         _store = store;
         _dataDirectory = dataDirectory;
         _localSettings = new LocalSettings(dataDirectory);
+        _accountStore = new TelegramAccountStore(dataDirectory);
         _logger = new AppLogger(dataDirectory);
         _settings = ArchiveSettings.Default(dataDirectory);
         _notifications = new WindowNotificationManager(this)
@@ -63,6 +66,7 @@ public partial class MainWindow : Window
         try
         {
             _settings = await _localSettings.LoadAsync();
+            _accountState = await _accountStore.LoadAsync();
             if (_settings.BackupDatabase)
             {
                 var backupDirectory = Path.Combine(_dataDirectory, "backups");
@@ -145,17 +149,42 @@ public partial class MainWindow : Window
             SetStatus("Sign-in unavailable");
             return;
         }
-        await ConnectAsync(credentials!.ApiId, credentials.ApiHash, phoneNumber);
+
+        if (_monitor is not null)
+        {
+            await _monitor.DisposeAsync();
+            _monitor = null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(phoneNumber))
+        {
+            _accountState = await _accountStore.AddOrSelectAsync(phoneNumber);
+        }
+        else if (_accountState.SelectedAccountId is null)
+        {
+            _accountState = await _accountStore.EnsureLegacyAsync();
+        }
+
+        var accountId = _accountState.SelectedAccountId
+            ?? throw new InvalidOperationException("No Telegram account is selected.");
+        await ConnectAsync(credentials!.ApiId, credentials.ApiHash, phoneNumber, accountId);
     }
 
-    private async Task ConnectAsync(string apiId, string apiHash, string? phoneNumber)
+    private async Task ConnectAccountAsync(string accountId)
+    {
+        _accountState = await _accountStore.SelectAsync(accountId);
+        await StartConnectionAsync();
+    }
+
+    private async Task ConnectAsync(string apiId, string apiHash, string? phoneNumber, string accountId)
     {
         try
         {
             _pendingPhoneNumber = phoneNumber;
             SetStatus("Connecting…");
             SetConnectionButton("Connecting…");
-            _monitor = new TelegramMonitor(_store, _logger, _dataDirectory, _settings);
+            var sessionDirectory = _accountStore.GetSessionDirectory(accountId);
+            _monitor = new TelegramMonitor(_store, _logger, _dataDirectory, _settings, sessionDirectory);
             _monitor.StatusChanged += status => Dispatcher.UIThread.Post(() =>
             {
                 SetStatus(status);
@@ -174,6 +203,11 @@ public partial class MainWindow : Window
                     RenderPage();
             });
             await Task.Run(() => _monitor.ConnectAsync(apiId, apiHash, PromptAsync));
+            var accountName = _monitor.ConnectedAccountName;
+            if (!string.IsNullOrWhiteSpace(accountName))
+            {
+                _accountState = await _accountStore.UpdateDisplayNameAsync(accountId, accountName);
+            }
             _page = "Dashboard";
             _loginError = null;
             SetConnectionButton("Disconnect");
@@ -304,6 +338,36 @@ public partial class MainWindow : Window
         phoneNumber.TextChanged += (_, _) => _loginPhoneNumber = phoneNumber.Text?.Trim() ?? string.Empty;
         content.Children.Add(phoneNumber);
 
+        if (_accountState.Accounts.Count > 0)
+        {
+            content.Children.Add(new TextBlock
+            {
+                Text = "Saved accounts",
+                FontWeight = FontWeight.SemiBold,
+                Margin = new Thickness(0, 8, 0, -6)
+            });
+            foreach (var account in _accountState.Accounts)
+            {
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+                row.Children.Add(new TextBlock
+                {
+                    Text = account.DisplayName,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Width = 330,
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+                var useAccount = ActionButton(
+                    _monitor?.IsConnected == true && _accountState.SelectedAccountId == account.Id
+                        ? "Connected"
+                        : "Connect",
+                    async (_, _) => await ConnectAccountAsync(account.Id));
+                useAccount.IsEnabled = !(_monitor?.IsConnected == true &&
+                                        _accountState.SelectedAccountId == account.Id);
+                row.Children.Add(useAccount);
+                content.Children.Add(row);
+            }
+        }
+
         var steps = new Border
         {
             Padding = new Thickness(14),
@@ -352,7 +416,9 @@ public partial class MainWindow : Window
         }
 
         var signIn = ActionButton(
-            configured ? "Continue with Telegram" : "Sign-in unavailable in this build",
+            configured
+                ? _accountState.Accounts.Count > 0 ? "Add account and sign in" : "Continue with Telegram"
+                : "Sign-in unavailable in this build",
             async (_, _) =>
             {
                 var number = phoneNumber.Text?.Trim();
