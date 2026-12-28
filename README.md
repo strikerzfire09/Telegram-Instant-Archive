@@ -1,102 +1,399 @@
 <div align="center">
 
-# Telegram Instant Archive
+# 🚀 Telegram Instant Archive
 
-**A native, local-first desktop archive for Telegram conversations you can access.**
+### Your Telegram conversations. Automatically archived. Always accessible locally.
+
+A privacy-focused, local-first desktop application that automatically monitors your selected Telegram channels and groups, archiving messages and supported media directly to your device.
+
+<br/>
 
 ![.NET 8](https://img.shields.io/badge/.NET-8-512BD4?logo=dotnet&logoColor=white)
-![Avalonia UI](https://img.shields.io/badge/UI-Avalonia-8B5CF6)
+![C#](https://img.shields.io/badge/Language-C%23-239120?logo=csharp&logoColor=white)
+![Avalonia](https://img.shields.io/badge/UI-Avalonia-8B5CF6)
+![SQLite](https://img.shields.io/badge/Database-SQLite-003B57?logo=sqlite&logoColor=white)
 ![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-2E8B57)
+![License](https://img.shields.io/badge/License-Personal%20Use%20Only-red)
+
+<br/>
+
+**🔒 Privacy First · ⚡ Real-Time Archiving · 💾 Local Storage · 🖥️ Cross-Platform**
 
 </div>
 
-Telegram Instant Archive monitors channels, groups, and supergroups selected by the signed-in user. New message text and supported media are recorded locally as updates arrive.
+---
 
-> **Privacy first:** archived content, the SQLite database, and downloaded files stay on this device. The app skips messages marked protected or expiring instead of trying to preserve them.
+## 📖 Overview
 
-## At a glance
+**Telegram Instant Archive** is a desktop application designed to automatically preserve newly delivered Telegram messages and their supported media.
 
-| Area | What it does |
-|---|---|
-| **Telegram** | User-account sign-in, joined conversation discovery, real-time updates |
-| **Archive** | Message text, source, Telegram message ID, publication time, and album relationship |
-| **Media** | Images, video, audio, documents, PDFs, ZIPs, and other downloadable documents |
-| **Desktop** | Avalonia UI, system tray, archive search, download status, Windows toast notifications |
-| **Reliability** | SQLite/WAL, duplicate message detection, bounded downloads, retries, interrupted-download recovery |
-| **Privacy** | Publisher-provided Telegram app configuration, local files, no archive upload, respects Telegram protection and TTL flags |
+Select the channels, groups, and supergroups you want to monitor. Once monitoring is enabled, the application captures incoming messages and downloads supported attachments into an organized local archive.
 
-## Quick start
+No third-party archive server. No unnecessary cloud storage. Your archived content stays on your device.
 
-### 1. Build and launch
+> [!IMPORTANT]
+> Telegram Instant Archive respects Telegram's protected-content and expiring-message restrictions. Messages marked as protected or temporary are skipped rather than attempting to bypass those restrictions.
 
-Install the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0), then run from the project root:
+---
 
-```powershell
-dotnet restore TelegramInstantArchive.sln
-dotnet run --project src\TelegramInstantArchive\TelegramInstantArchive.csproj --framework net8.0-windows10.0.17763.0
+## ✨ Features
+
+| Feature | Description |
+|:---|:---|
+| ⚡ **Real-Time Archiving** | Automatically captures newly delivered messages from selected conversations. |
+| 📡 **Telegram Integration** | Sign in using your Telegram account and discover joined conversations. |
+| 📁 **Automatic Media Downloads** | Download supported images, videos, audio, documents, PDFs, ZIPs, and more. |
+| 🔎 **Archive Search** | Search your locally archived conversations. |
+| 💾 **SQLite Database** | Store messages, conversation information, attachment metadata, and download states locally. |
+| 🔒 **Privacy-Focused** | No third-party archive upload. Your archive remains on your device. |
+| 🔔 **Desktop Notifications** | Receive notifications about application activity. |
+| 🖥️ **System Tray Integration** | Keep monitoring in the background after closing the main window. |
+| 🔄 **Download Recovery** | Recover interrupted downloads when possible. |
+| 📦 **ZIP Export** | Export archived media and SQLite metadata together. |
+| ⚙️ **Flexible Settings** | Configure attachment categories, download limits, storage caps, and backups. |
+| 🌍 **Cross-Platform** | Built using Avalonia UI for Windows, macOS, and Linux. |
+
+---
+
+## 🖼️ Screenshots
+
+<!-- Add application screenshots here -->
+
+Screenshots coming soon.
+
+---
+
+## 🚀 Getting Started
+
+### Requirements
+
+- .NET 8 SDK
+- Windows, macOS, or Linux
+- An active Telegram account
+- Internet connection for Telegram connectivity and media downloads
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/strikerzfire09/Telegram-Instant-Archive.git
+
+cd Telegram-Instant-Archive
 ```
 
-For macOS/Linux, run the cross-platform target with `--framework net8.0`.
+### 2. Restore dependencies
 
-### 2. Connect Telegram
+```bash
+dotnet restore TelegramInstantArchive.sln
+```
 
-1. Select **Telegram sign-in** and enter your phone number.
-2. Complete Telegram's verification-code and (if enabled) two-step-password prompts.
-3. Add conversations from **Monitored Channels** or **Monitored Groups**, then enable monitoring.
+### 3. Launch the application
 
-The app publisher supplies Telegram's app configuration; users do not need to register for or enter API keys. If the sign-in page says the app is not configured, that distribution needs to be configured by its publisher before Telegram sign-in can work.
+**Windows:**
 
-For a publisher/developer build, copy `.env.example` to `.env` and set `TELEGRAM_API_ID` and `TELEGRAM_API_HASH`. The app reads `.env` from the repository root or next to its executable; process environment variables take precedence. `.env` is ignored by Git and must not be committed.
+```powershell
+dotnet run --project src/TelegramInstantArchive/TelegramInstantArchive.csproj --framework net8.0-windows10.0.17763.0
+```
 
-Closing the window hides the app in the system tray so monitoring can continue. Choose **Exit** from the tray menu to stop it.
+**macOS / Linux:**
 
-## How it is built
+```bash
+dotnet run --project src/TelegramInstantArchive/TelegramInstantArchive.csproj --framework net8.0
+```
+
+---
+
+## 🔑 Telegram Account Setup
+
+Connecting your Telegram account is straightforward.
+
+1. Launch Telegram Instant Archive.
+2. Select **Telegram Sign-in**.
+3. Enter your Telegram phone number.
+4. Complete the verification process.
+5. Enter your two-step verification password if requested.
+6. Navigate to **Monitored Channels** or **Monitored Groups**.
+7. Select the conversations you want to archive.
+8. Enable monitoring.
+
+The application uses Telegram API configuration supplied by its publisher. Regular users do not need to register their own Telegram API application or manually enter API credentials.
+
+> [!NOTE]
+> If Telegram sign-in reports that the application is not configured, the publisher must configure the Telegram API credentials before sign-in can work.
+
+### Developer Configuration
+
+Developers preparing their own authorized application distribution can configure Telegram API credentials using environment variables.
+
+1. Copy `.env.example` to `.env`.
+2. Configure:
+
+```env
+TELEGRAM_API_ID=your_api_id
+TELEGRAM_API_HASH=your_api_hash
+```
+
+The application reads `.env` from the repository root or executable directory.
+
+Process environment variables take precedence.
+
+**Never commit your `.env` file or expose your Telegram API credentials.**
+
+---
+
+## 🏗️ Architecture
+
+Telegram Instant Archive uses a modular architecture built around Telegram connectivity, background monitoring, local storage, and a desktop interface.
 
 ```mermaid
-flowchart LR
-    TG[Telegram MTProto API] --> WC[WTelegramClient]
-    WC --> MON[Monitor and archive service]
-    MON --> DB[(SQLite)]
-    MON --> FS[Local media folders]
-    DB --> UI[Avalonia desktop UI]
+flowchart TD
+    TG["Telegram MTProto API"]
+    WC["WTelegramClient"]
+    MON["Monitor & Archive Service"]
+
+    DB[("SQLite Database")]
+    FS["Local Media Storage"]
+
+    UI["Avalonia Desktop UI"]
+    NOT["Desktop Notifications"]
+
+    TG --> WC
+    WC --> MON
+
+    MON --> DB
+    MON --> FS
+
+    DB --> UI
     FS --> UI
+
+    MON --> NOT
 ```
 
-- **Avalonia** provides the native desktop shell and cross-platform UI.
-- **WTelegramClient** uses Telegram's MTProto client API. It is a third-party library, not maintained by Telegram.
-- **SQLite** stores conversations, messages, attachment metadata, and download state. Optional daily database backups are available.
-- **Telegram app configuration:** supplied by the app publisher at runtime. Users enter only their Telegram account sign-in details; the Telegram client session is stored locally by WTelegramClient.
+### Technology Stack
 
-## Local data
+| Technology | Purpose |
+|:---|:---|
+| **C# / .NET 8** | Application framework and core logic |
+| **Avalonia UI** | Cross-platform desktop interface |
+| **WTelegramClient** | Telegram MTProto client integration |
+| **SQLite** | Local database and archive metadata |
+| **Mermaid** | Architecture documentation |
 
-- **Media archive:** `Documents\TelegramArchive` by default; change it in Settings.
-- **App data:** `%LOCALAPPDATA%\TelegramInstantArchive` on Windows; the OS-specific .NET local application-data directory on macOS/Linux.
-- **Layout:** `Channels\<name>\Messages\<category>` and `Groups\<name>\Messages\<category>`.
-- **Diagnostics:** `diagnostics.log` in the app-data directory. Login codes and passwords are not intentionally logged.
+WTelegramClient is an independent third-party library and is not maintained by Telegram.
 
-Settings include attachment-category preferences, concurrent download limits, a storage cap, Windows sign-in startup, notifications, daily database backups, and ZIP export (media plus SQLite metadata).
+---
 
-## Build, test, and publish
+## 💾 Local Storage
 
-The full prerequisites and platform-specific commands are in **[building.md](building.md)**.
+Your archived content is stored locally.
 
-Run the tests:
+### Default Locations
 
-```powershell
+| Data | Location |
+|:---|:---|
+| Media Archive | `Documents\TelegramArchive` |
+| Windows Application Data | `%LOCALAPPDATA%\TelegramInstantArchive` |
+| macOS / Linux Application Data | OS-specific .NET local application-data directory |
+| Diagnostics | `diagnostics.log` inside the application-data directory |
+
+The media archive can be relocated through application settings.
+
+### Archive Organization
+
+The application organizes archived media into conversation-specific directories.
+
+```text
+TelegramArchive/
+│
+├── Channels/
+│   └── ChannelName/
+│       └── Messages/
+│           ├── Images/
+│           ├── Videos/
+│           ├── Audio/
+│           └── Documents/
+│
+└── Groups/
+    └── GroupName/
+        └── Messages/
+            ├── Images/
+            ├── Videos/
+            ├── Audio/
+            └── Documents/
+```
+
+The exact attachment categories depend on the media received and application settings.
+
+### Available Storage Settings
+
+- Attachment-category preferences.
+- Concurrent download limits.
+- Storage capacity limits.
+- Daily SQLite database backups.
+- ZIP archive export.
+- Windows startup registration.
+- Desktop notifications.
+
+---
+
+## 🔐 Privacy & Security
+
+Privacy is a fundamental design principle of Telegram Instant Archive.
+
+The application is designed to keep archived content on your local device.
+
+### Privacy Principles
+
+- **Local Storage:** Messages, database records, and downloaded media are stored locally.
+- **No Archive Upload:** The application does not upload its archive to a third-party archive server.
+- **Selective Monitoring:** Only conversations explicitly enabled by the user are monitored.
+- **Protected Content:** Messages marked with Telegram's `noforwards` restriction are skipped.
+- **Expiring Content:** Messages with time-to-live or expiration restrictions are skipped.
+- **Sensitive Credentials:** Login codes and passwords are not intentionally written to application diagnostics.
+
+### Important Telegram Compatibility Notes
+
+- Only newly delivered messages from selected conversations are archived.
+- The application does not bulk-fetch historical conversation messages.
+- Recovery requests are limited to specific messages associated with interrupted downloads.
+- Interrupted downloads restart from the beginning when recovery is possible.
+- Telegram may apply additional scrutiny to accounts using unofficial client libraries.
+
+Users are responsible for complying with Telegram's terms, applicable privacy regulations, and the rights of other conversation participants.
+
+---
+
+## 🛠️ Building & Testing
+
+For detailed build instructions, platform-specific requirements, and publishing procedures, see:
+
+📘 **[Building Documentation](building.md)**
+
+### Run Tests
+
+```bash
 dotnet test TelegramInstantArchive.sln
 ```
 
-The refreshed self-contained Windows x64 executable is available at `publish\win-x64-dotenv\TelegramInstantArchive.exe`. The project can also be published for macOS and Linux; each output is specific to its target OS and architecture. An MSI/MSIX installer and code signing are not included.
+### Windows Publishing
 
-## Privacy and Telegram compatibility
+The refreshed self-contained Windows x64 executable is available at:
 
-- Only newly delivered messages from conversations explicitly enabled in the app are archived. Recovery requests only a specific message when a previous download was interrupted; the app does not bulk-fetch old history.
-- Messages marked `noforwards` or with a TTL/expiry are skipped. The app does not bypass disappearing-message protections.
-- Telegram API configuration is provisioned by the app publisher. Login codes and passwords are sensitive and are used only for Telegram sign-in; do not share them. Telegram may apply additional scrutiny to accounts using unofficial client libraries. Follow Telegram's API terms and applicable privacy laws.
-- Interrupted media downloads restart from the beginning when recovery is possible; Telegram does not provide a portable resume token for this workflow.
+```text
+publish/win-x64-dotenv/TelegramInstantArchive.exe
+```
 
-## Platform notes
+The project can also be published for macOS and Linux, with each build targeting its respective operating system and architecture.
 
-- Windows includes the system tray, native toast notifications, and Windows sign-in startup registration.
-- macOS/Linux use the cross-platform Avalonia target and in-app notifications. OS-specific autostart packaging is not included.
-- macOS releases should be signed and notarized before distribution.
+> [!NOTE]
+> An MSI/MSIX installer and code signing are not currently included. macOS distributions should be signed and notarized before public distribution.
+
+---
+
+## 🖥️ Platform Support
+
+| Platform | Support | Notes |
+|:---|:---:|:---|
+| Windows | ✅ | System tray, toast notifications, and startup registration |
+| macOS | ✅ | Cross-platform Avalonia interface |
+| Linux | ✅ | Cross-platform Avalonia interface |
+
+Windows-specific functionality is not necessarily available on other operating systems.
+
+---
+
+## 📜 Licensing & Usage Rights
+
+**Telegram Instant Archive is source-available software, free for personal and non-commercial use.**
+
+This project is NOT distributed under an OSI-approved Open Source license.
+
+The source code is publicly accessible for inspection, but access to the repository does not grant permission to modify, redistribute, or commercially exploit the software.
+
+### Personal Use — FREE
+
+Individuals may use Telegram Instant Archive free of charge for personal, non-commercial purposes.
+
+| Permission | Personal Use |
+|:---|:---:|
+| Download and use the application | ✅ |
+| Use for personal Telegram archiving | ✅ |
+| Inspect publicly available source code | ✅ |
+| Educational use | ✅ |
+| Commercial or business use | ❌ |
+| Modify source code | ❌ |
+| Create modified or derivative versions | ❌ |
+| Redistribute application binaries | ❌ |
+| Republish source code | ❌ |
+| Sell or sublicense the application | ❌ |
+
+### Commercial Use — LICENSE REQUIRED
+
+Commercial use requires a separate commercial license and prior written authorization from the copyright holder.
+
+This includes business deployments, paid services, commercial integrations, and other revenue-generating uses.
+
+Commercial licensing terms and pricing are determined separately.
+
+### Source Code Restrictions
+
+Although the repository is public, the following activities are not permitted without prior written authorization:
+
+- Editing or modifying the source code.
+- Creating derivative works.
+- Redistributing original or modified copies.
+- Republishing the application on other repositories or platforms.
+- Selling, sublicensing, or commercially distributing the software.
+
+Linking to the official GitHub repository is permitted.
+
+### Official License
+
+The complete licensing terms are available in the repository's [`LICENSE`](LICENSE) file.
+
+**Copyright © 2026 StrikerzFire09. All Rights Reserved.**
+
+For commercial licensing inquiries, contact the repository owner.
+
+---
+
+## 🤝 Contributions
+
+This project is distributed under a custom source-available license.
+
+Public access to the repository does not automatically grant permission to modify or redistribute the software.
+
+If you discover a bug, have a feature suggestion, or want to discuss potential collaboration, you can contact the project owner through GitHub.
+
+---
+
+## ⚠️ Disclaimer
+
+Telegram Instant Archive is an independent third-party application.
+
+It is not affiliated with, endorsed by, or officially supported by Telegram or Telegram Messenger LLP.
+
+Telegram and its associated trademarks belong to their respective owners.
+
+The application uses third-party libraries and Telegram's available client API functionality.
+
+Users are responsible for their own account security and compliance with applicable terms and laws.
+
+---
+
+<div align="center">
+
+## ⭐ Support the Project
+
+Found Telegram Instant Archive useful?
+
+Consider giving the repository a ⭐ on GitHub!
+
+Every star helps more developers and users discover the project.
+
+**Made with C# and .NET.**
+
+[**GitHub Repository**](https://github.com/strikerzfire09/Telegram-Instant-Archive)
+
+**Telegram Instant Archive © 2026 StrikerzFire09**
+
+</div>
