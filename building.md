@@ -1,5 +1,7 @@
 # Building Telegram Instant Archive
 
+Use `builder.ps1` on Windows or `builder.sh` on Linux/macOS for the interactive build/install menu. `builder.cmd` is also available for Command Prompt. Each helper offers current-user installation, a portable single-file app, and a self-contained executable folder.
+
 ## Prerequisites
 
 - .NET 8 SDK.

@@ -32,6 +32,10 @@ public partial class MainWindow : Window
     private readonly WindowNotificationManager _notifications;
     private readonly ConcurrentDictionary<(long Peer, long Message), int> _downloadProgress = new();
     private ArchiveSettings _settings;
+    private readonly DispatcherTimer _refreshTimer = new();
+    private string? _renderedPage;
+    private string _previewMode = "Dark";
+    private string _previewAccent = "Blue";
     private TelegramAccountState _accountState = TelegramAccountState.Empty;
     private TelegramApiCredentials? _apiCredentials;
     private TelegramMonitor? _monitor;
@@ -60,6 +64,11 @@ public partial class MainWindow : Window
         _telegramConfiguration = new TelegramConfigurationProvider(_secureCredentialStore);
         _logger = new AppLogger(dataDirectory);
         _settings = ArchiveSettings.Default(dataDirectory);
+        _refreshTimer.Tick += (_, _) =>
+        {
+            if (IsVisible && _page is "Dashboard" or "Downloads" or "Storage")
+                RenderPage();
+        };
         _notifications = new WindowNotificationManager(this)
         {
             Position = NotificationPosition.BottomRight,
@@ -78,6 +87,7 @@ public partial class MainWindow : Window
         try
         {
             _settings = await _localSettings.LoadAsync();
+            ApplyAppearanceAndRefresh();
             try
             {
                 _accountState = await _accountStore.LoadAsync();
@@ -109,11 +119,13 @@ public partial class MainWindow : Window
                     !_telegramConfiguration.ConfigurationError.Contains("not configured", StringComparison.OrdinalIgnoreCase))
                     _configurationError = _telegramConfiguration.ConfigurationError;
             }
-            _page = InitialPageFor(_apiCredentials);
+            _previewMode = _settings.ThemeMode == "Light" ? "Light" : "Dark";
+            _previewAccent = _settings.AccentColor is "Teal" or "Violet" ? _settings.AccentColor : "Blue";
+            _page = _settings.AppearanceOnboardingComplete ? InitialPageFor(_apiCredentials) : "AppearanceSetup";
             RenderPage();
             if (_settings.StartWithWindows)
                 SetWindowsStartup(true);
-            if (_settings.StartMonitoringOnLaunch && _apiCredentials is not null)
+            if (_settings.AppearanceOnboardingComplete && _settings.StartMonitoringOnLaunch && _apiCredentials is not null)
                 await StartConnectionAsync();
         }
         catch (Exception exception)
@@ -125,6 +137,7 @@ public partial class MainWindow : Window
 
     private async void OnClosed(object? sender, EventArgs e)
     {
+        _refreshTimer.Stop();
         if (_monitor is not null)
             await _monitor.DisposeAsync();
     }
@@ -371,7 +384,7 @@ public partial class MainWindow : Window
     {
         var host = this.FindControl<ContentControl>("PageContent")
             ?? throw new InvalidOperationException("The main page host was not found in the window layout.");
-        host.Content = _page switch
+        var page = _page switch
         {
             "LoadingConfiguration" => BuildLoadingConfigurationPage(),
             "ApiConfiguration" => BuildApiConfigurationPage(),
@@ -382,9 +395,165 @@ public partial class MainWindow : Window
             "Downloads" => BuildDownloadsPage(),
             "Storage" => BuildStoragePage(),
             "Settings" => BuildSettingsPage(),
+            "AppearanceSetup" => BuildAppearanceSetupPage(),
             _ => BuildDashboardPage()
         };
+        var navigating = _renderedPage != _page;
+        _renderedPage = _page;
+        if (navigating)
+            host.Opacity = 0;
+        host.Content = page;
         UpdateNavigationSelection();
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (ReferenceEquals(host.Content, page))
+                host.Opacity = 1;
+        });
+    }
+
+    private void ApplyAppearanceAndRefresh()
+    {
+        ThemePalette.Apply(this, _settings.ThemeMode, _settings.AccentColor);
+        _refreshTimer.Stop();
+        if (_settings.RefreshIntervalSeconds > 0)
+        {
+            _refreshTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(_settings.RefreshIntervalSeconds, 15, 300));
+            _refreshTimer.Start();
+        }
+    }
+
+    private static LinearGradientBrush PaletteGradient(string accent)
+    {
+        var (start, end) = ThemePalette.Gradient(accent);
+        return new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+            GradientStops = new GradientStops
+            {
+                new GradientStop(Color.Parse(start), 0),
+                new GradientStop(Color.Parse(end), 1)
+            }
+        };
+    }
+
+    private Control BuildAppearanceSetupPage()
+    {
+        var content = new StackPanel
+        {
+            MaxWidth = 660,
+            Margin = new Thickness(24),
+            Spacing = 16,
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        var hero = new Border
+        {
+            Background = PaletteGradient(_previewAccent),
+            CornerRadius = new CornerRadius(22),
+            Padding = new Thickness(26),
+            Child = new StackPanel
+            {
+                Spacing = 8,
+                Children =
+                {
+                    new TextBlock { Text = "WELCOME TO TELEGRAM ARCHIVE", FontSize = 10,
+                        FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, Opacity = 0.9 },
+                    new TextBlock { Text = "Make it yours", FontSize = 34, FontWeight = FontWeight.Bold,
+                        Foreground = Brushes.White },
+                    new TextBlock { Text = "Choose the look of your workspace before getting started.",
+                        FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.White }
+                }
+            }
+        };
+        content.Children.Add(hero);
+        content.Children.Add(new TextBlock { Text = "Color mode", FontSize = 18, FontWeight = FontWeight.SemiBold });
+        var modes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        foreach (var mode in new[] { "Dark", "Light" })
+        {
+            var button = ActionButton(mode + (_previewMode == mode ? "  ✓" : ""), (_, _) =>
+            {
+                _previewMode = mode;
+                ThemePalette.Apply(this, _previewMode, _previewAccent);
+                RenderPage();
+            });
+            if (_previewMode == mode)
+                button.Classes.Add("primary");
+            modes.Children.Add(button);
+        }
+        content.Children.Add(modes);
+        content.Children.Add(new TextBlock { Text = "Accent palette", FontSize = 18, FontWeight = FontWeight.SemiBold });
+        var palettes = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = 10 };
+        var index = 0;
+        foreach (var accent in new[] { "Blue", "Teal", "Violet" })
+        {
+            var tile = new Button
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Padding = new Thickness(10),
+                CornerRadius = new CornerRadius(12),
+                BorderThickness = new Thickness(_previewAccent == accent ? 2 : 1),
+                BorderBrush = ThemePalette.Brush(_previewAccent == accent ? "#2C82C3" : "#2A3B4D"),
+                Content = new StackPanel
+                {
+                    Spacing = 7,
+                    Children =
+                    {
+                        new Border { Height = 42, CornerRadius = new CornerRadius(8), Background = PaletteGradient(accent) },
+                        new TextBlock { Text = accent + (_previewAccent == accent ? "  ✓" : ""),
+                            FontWeight = FontWeight.SemiBold }
+                    }
+                }
+            };
+            tile.Click += (_, _) =>
+            {
+                _previewAccent = accent;
+                ThemePalette.Apply(this, _previewMode, _previewAccent);
+                RenderPage();
+            };
+            Grid.SetColumn(tile, index++);
+            palettes.Children.Add(tile);
+        }
+        content.Children.Add(palettes);
+        var continueButton = new Button
+        {
+            Content = "Save appearance and continue",
+            Classes = { "action", "primary" },
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        continueButton.Click += async (_, _) =>
+        {
+            try
+            {
+                var updated = _settings with
+                {
+                    ThemeMode = _previewMode,
+                    AccentColor = _previewAccent,
+                    AppearanceOnboardingComplete = true
+                };
+                await _localSettings.SaveAsync(updated);
+                _settings = updated;
+                ApplyAppearanceAndRefresh();
+                _page = InitialPageFor(_apiCredentials);
+                RenderPage();
+            }
+            catch (Exception exception)
+            {
+                ShowNotification("Appearance could not be saved", exception.Message);
+            }
+        };
+        content.Children.Add(continueButton);
+        content.Children.Add(new TextBlock
+        {
+            Text = "You can change these choices anytime in Settings.",
+            FontSize = 12, Opacity = 0.7, TextWrapping = TextWrapping.Wrap
+        });
+        return new ScrollViewer
+        {
+            Content = content,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            HorizontalContentAlignment = HorizontalAlignment.Center
+        };
     }
 
     private Control BuildLoadingConfigurationPage() =>
@@ -413,7 +582,7 @@ public partial class MainWindow : Window
             Width = 52,
             Height = 52,
             CornerRadius = new CornerRadius(16),
-            Background = new SolidColorBrush(Color.Parse("#2C82C3")),
+            Background = ThemePalette.Brush("#2C82C3"),
             HorizontalAlignment = HorizontalAlignment.Left,
             Child = new Avalonia.Controls.Shapes.Path
             {
@@ -497,8 +666,8 @@ public partial class MainWindow : Window
         {
             Padding = new Thickness(14),
             CornerRadius = new CornerRadius(10),
-            Background = new SolidColorBrush(Color.Parse("#192A38")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#294255")),
+            Background = ThemePalette.Brush("#192A38"),
+            BorderBrush = ThemePalette.Brush("#294255"),
             BorderThickness = new Thickness(1),
             Child = new TextBlock
             {
@@ -512,7 +681,7 @@ public partial class MainWindow : Window
         var portalLink = new TextBlock
         {
             Text = "https://my.telegram.org",
-            Foreground = new SolidColorBrush(Color.Parse("#7AB8F5")),
+            Foreground = ThemePalette.Brush("#7AB8F5"),
             FontSize = 13,
             Cursor = new Cursor(StandardCursorType.Hand)
         };
@@ -524,7 +693,7 @@ public partial class MainWindow : Window
             {
                 Padding = new Thickness(12),
                 CornerRadius = new CornerRadius(8),
-                Background = new SolidColorBrush(Color.Parse("#40272B")),
+                Background = ThemePalette.Brush("#40272B"),
                 Child = new TextBlock
                 {
                     Text = _configurationError,
@@ -600,8 +769,8 @@ public partial class MainWindow : Window
         {
             Content = new Border
             {
-                Background = new SolidColorBrush(Color.Parse("#17222E")),
-                BorderBrush = new SolidColorBrush(Color.Parse("#2A3B4D")),
+                Background = ThemePalette.Brush("#17222E"),
+                BorderBrush = ThemePalette.Brush("#2A3B4D"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(16),
                 Padding = new Thickness(24),
@@ -641,7 +810,7 @@ public partial class MainWindow : Window
             Width = 52,
             Height = 52,
             CornerRadius = new CornerRadius(16),
-            Background = new SolidColorBrush(Color.Parse("#2C82C3")),
+            Background = ThemePalette.Brush("#2C82C3"),
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
             Child = new Avalonia.Controls.Shapes.Path
             {
@@ -703,7 +872,7 @@ public partial class MainWindow : Window
                 {
                     Padding = new Thickness(12, 9),
                     CornerRadius = new CornerRadius(8),
-                    Background = new SolidColorBrush(Color.Parse("#192532")),
+                    Background = ThemePalette.Brush("#192532"),
                     Child = new TextBlock
                     {
                         Text = account.DisplayName,
@@ -734,7 +903,7 @@ public partial class MainWindow : Window
         {
             Padding = new Thickness(14),
             CornerRadius = new CornerRadius(10),
-            Background = new SolidColorBrush(Color.Parse("#192532")),
+            Background = ThemePalette.Brush("#192532"),
             Child = new StackPanel
             {
                 Spacing = 5,
@@ -758,7 +927,7 @@ public partial class MainWindow : Window
             {
                 Padding = new Thickness(14),
                 CornerRadius = new CornerRadius(8),
-                Background = new SolidColorBrush(Color.Parse("#40272B")),
+                Background = ThemePalette.Brush("#40272B"),
                 Child = new TextBlock { Text = _loginError, TextWrapping = TextWrapping.Wrap }
             });
         }
@@ -792,8 +961,8 @@ public partial class MainWindow : Window
         {
             Content = new Border
             {
-                Background = new SolidColorBrush(Color.Parse("#17222E")),
-                BorderBrush = new SolidColorBrush(Color.Parse("#2A3B4D")),
+                Background = ThemePalette.Brush("#17222E"),
+                BorderBrush = ThemePalette.Brush("#2A3B4D"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(16),
                 Padding = new Thickness(30),
@@ -849,8 +1018,8 @@ public partial class MainWindow : Window
         {
             Padding = new Thickness(11, 9),
             CornerRadius = new CornerRadius(9),
-            Background = new SolidColorBrush(Color.Parse("#192532")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#2A3B4D")),
+            Background = ThemePalette.Brush("#192532"),
+            BorderBrush = ThemePalette.Brush("#2A3B4D"),
             BorderThickness = new Thickness(1),
             Child = new StackPanel
             {
@@ -858,7 +1027,7 @@ public partial class MainWindow : Window
                 Spacing = 13,
                 Children =
                 {
-                    new TextBlock { Text = number, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(Color.Parse("#7AB8F5")) },
+                    new TextBlock { Text = number, FontWeight = FontWeight.SemiBold, Foreground = ThemePalette.Brush("#7AB8F5") },
                     new StackPanel
                     {
                         Spacing = 3,
@@ -910,8 +1079,8 @@ public partial class MainWindow : Window
             CornerRadius = new CornerRadius(14),
             Padding = new Thickness(20),
             Margin = new Thickness(0, 2),
-            Background = new SolidColorBrush(Color.Parse(_monitor?.IsConnected == true ? "#173B30" : "#202A36")),
-            BorderBrush = new SolidColorBrush(Color.Parse(_monitor?.IsConnected == true ? "#2A604C" : "#334252")),
+            Background = ThemePalette.Brush(_monitor?.IsConnected == true ? "#173B30" : "#202A36"),
+            BorderBrush = ThemePalette.Brush(_monitor?.IsConnected == true ? "#2A604C" : "#334252"),
             BorderThickness = new Thickness(1),
             Child = new StackPanel
             {
@@ -956,8 +1125,8 @@ public partial class MainWindow : Window
             {
                 Padding = new Thickness(15, 12),
                 CornerRadius = new CornerRadius(8),
-                Background = new SolidColorBrush(Color.Parse("#192532")),
-                BorderBrush = new SolidColorBrush(Color.Parse("#2A3B4D")),
+                Background = ThemePalette.Brush("#192532"),
+                BorderBrush = ThemePalette.Brush("#2A3B4D"),
                 BorderThickness = new Thickness(1),
                 Child = new StackPanel
                 {
@@ -1040,8 +1209,8 @@ public partial class MainWindow : Window
         Grid.SetColumnSpan(source, 2);
         root.Children.Add(new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#192532")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#2A3B4D")),
+            Background = ThemePalette.Brush("#192532"),
+            BorderBrush = ThemePalette.Brush("#2A3B4D"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(12),
             Padding = new Thickness(14),
@@ -1122,8 +1291,8 @@ public partial class MainWindow : Window
             {
                 Padding = new Thickness(14, 11),
                 CornerRadius = new CornerRadius(8),
-                Background = new SolidColorBrush(Color.Parse("#192532")),
-                BorderBrush = new SolidColorBrush(Color.Parse("#2A3B4D")),
+                Background = ThemePalette.Brush("#192532"),
+                BorderBrush = ThemePalette.Brush("#2A3B4D"),
                 BorderThickness = new Thickness(1),
                 Child = new StackPanel
                 {
@@ -1184,6 +1353,35 @@ public partial class MainWindow : Window
     private Control BuildSettingsPage()
     {
         var root = Page("Settings", "Archive location, downloads, and privacy preferences");
+        root.Children.Add(SectionTitle("Appearance"));
+        var theme = new ComboBox
+        {
+            ItemsSource = new[] { "Dark", "Light" },
+            SelectedItem = _settings.ThemeMode == "Light" ? "Light" : "Dark",
+            MinWidth = 140
+        };
+        var accent = new ComboBox
+        {
+            ItemsSource = new[] { "Blue", "Teal", "Violet" },
+            SelectedItem = _settings.AccentColor is "Teal" or "Violet" ? _settings.AccentColor : "Blue",
+            MinWidth = 140
+        };
+        var appearance = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
+        appearance.Children.Add(Labelled("Color mode", theme));
+        appearance.Children.Add(Labelled("Accent palette", accent));
+        root.Children.Add(appearance);
+        root.Children.Add(SectionTitle("Automatic refresh"));
+        var refresh = new NumericUpDown
+        {
+            Minimum = 0, Maximum = 300, Increment = 15,
+            Value = _settings.RefreshIntervalSeconds, Width = 140
+        };
+        root.Children.Add(Labelled("Refresh interval in seconds (0 = off)", refresh));
+        root.Children.Add(new TextBlock
+        {
+            Text = "Refreshes dashboard, download and storage views while the window is visible.",
+            FontSize = 12, Opacity = 0.7, TextWrapping = TextWrapping.Wrap
+        });
         root.Children.Add(new TextBlock
         {
             Text = "Telegram API Configuration",
@@ -1196,8 +1394,8 @@ public partial class MainWindow : Window
             Padding = new Thickness(16),
             CornerRadius = new CornerRadius(12),
             Margin = new Thickness(0, 8, 0, 4),
-            Background = new SolidColorBrush(Color.Parse("#192532")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#2A3B4D")),
+            Background = ThemePalette.Brush("#192532"),
+            BorderBrush = ThemePalette.Brush("#2A3B4D"),
             BorderThickness = new Thickness(1),
             Child = new StackPanel
             {
@@ -1279,6 +1477,9 @@ public partial class MainWindow : Window
                 _settings = _settings with
                 {
                     ArchiveRoot = ArchiveFileLayout.Root,
+                    ThemeMode = theme.SelectedItem as string ?? "Dark",
+                    AccentColor = accent.SelectedItem as string ?? "Blue",
+                    RefreshIntervalSeconds = (int)(refresh.Value ?? 30),
                     MaxConcurrentDownloads = (int)(concurrent.Value ?? 3),
                     StorageLimitBytes = (long)((storageLimit.Value ?? 0) * 1024 * 1024 * 1024),
                     NotificationsEnabled = notifications.IsChecked == true,
@@ -1293,6 +1494,8 @@ public partial class MainWindow : Window
                 };
                 Directory.CreateDirectory(_settings.ArchiveRoot);
                 await _localSettings.SaveAsync(_settings);
+                ApplyAppearanceAndRefresh();
+                RenderPage();
                 SetWindowsStartup(_settings.StartWithWindows);
                 if (_monitor is not null)
                     await _monitor.UpdateSettingsAsync(_settings);
@@ -1525,8 +1728,8 @@ public partial class MainWindow : Window
                 Padding = new Thickness(14, 11),
                 Margin = new Thickness(0, 3),
                 CornerRadius = new CornerRadius(8),
-                Background = new SolidColorBrush(Color.Parse("#192532")),
-                BorderBrush = new SolidColorBrush(Color.Parse("#2A3B4D")),
+                Background = ThemePalette.Brush("#192532"),
+                BorderBrush = ThemePalette.Brush("#2A3B4D"),
                 BorderThickness = new Thickness(1),
                 Child = new StackPanel
                 {
@@ -1570,26 +1773,26 @@ public partial class MainWindow : Window
     {
         var root = new StackPanel
         {
-            Margin = new Thickness(40, 34, 40, 34),
-            Spacing = 10,
-            MaxWidth = 1180,
+            Margin = new Thickness(34, 30, 34, 30),
+            Spacing = 11,
+            MaxWidth = 1240,
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
         root.Children.Add(new TextBlock
         {
             Text = "ARCHIVE WORKSPACE",
-            FontSize = 10,
+            FontSize = 9,
             FontWeight = FontWeight.SemiBold,
-            Foreground = new SolidColorBrush(Color.Parse("#83B9E8")),
-            Margin = new Thickness(0, 0, 0, 4)
+            Foreground = ThemePalette.Brush("#78BFEA"),
+            Margin = new Thickness(0, 0, 0, 3)
         });
-        root.Children.Add(new TextBlock { Text = title, FontSize = 30, FontWeight = FontWeight.SemiBold });
+        root.Children.Add(new TextBlock { Text = title, FontSize = 31, FontWeight = FontWeight.SemiBold });
         root.Children.Add(new TextBlock
         {
             Text = subtitle,
-            Opacity = 0.68,
+            Foreground = ThemePalette.Brush("#9EAFBF"),
             FontSize = 14,
-            Margin = new Thickness(0, 0, 0, 6)
+            Margin = new Thickness(0, 0, 0, 8)
         });
         return root;
     }
@@ -1598,18 +1801,18 @@ public partial class MainWindow : Window
         new Border
         {
             Margin = new Thickness(0, 0, 0, 10),
-            Padding = new Thickness(18),
-            CornerRadius = new CornerRadius(14),
-            Background = new SolidColorBrush(Color.Parse("#1A2836")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#2E4052")),
+            Padding = new Thickness(19, 18),
+            CornerRadius = new CornerRadius(15),
+            Background = ThemePalette.Brush("#15212D"),
+            BorderBrush = ThemePalette.Brush("#293A4B"),
             BorderThickness = new Thickness(1),
             Child = new StackPanel
             {
-                Spacing = 6,
+                Spacing = 7,
                 Children =
                 {
-                    new TextBlock { Text = title, FontSize = 12, Opacity = 0.64 },
-                    new TextBlock { Text = value, FontSize = 24, FontWeight = FontWeight.SemiBold }
+                    new TextBlock { Text = title, FontSize = 11, Foreground = ThemePalette.Brush("#9AABBB") },
+                    new TextBlock { Text = value, FontSize = 27, FontWeight = FontWeight.SemiBold, Foreground = ThemePalette.Brush("#F0F6FB") }
                 }
             }
         };
@@ -1617,25 +1820,25 @@ public partial class MainWindow : Window
     private static Control EmptyState(string title, string description) =>
         new Border
         {
-            Padding = new Thickness(22),
+            Padding = new Thickness(24),
             Margin = new Thickness(0, 10),
-            CornerRadius = new CornerRadius(12),
-            Background = new SolidColorBrush(Color.Parse("#192532")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#2A3B4D")),
+            CornerRadius = new CornerRadius(14),
+            Background = ThemePalette.Brush("#15212D"),
+            BorderBrush = ThemePalette.Brush("#293A4B"),
             BorderThickness = new Thickness(1),
             Child = new StackPanel
             {
-                Spacing = 5,
+                Spacing = 7,
                 Children =
                 {
-                    new TextBlock { Text = title, FontWeight = FontWeight.SemiBold },
-                    new TextBlock { Text = description, Opacity = 0.62 }
+                    new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeight.SemiBold },
+                    new TextBlock { Text = description, Foreground = ThemePalette.Brush("#9EAFBF"), TextWrapping = TextWrapping.Wrap }
                 }
             }
         };
 
     private static TextBlock SectionTitle(string text) =>
-        new() { Text = text, FontSize = 17, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 16, 0, 4) };
+        new() { Text = text, FontSize = 18, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 18, 0, 5) };
 
     private static Control Labelled(string label, Control control)
     {
@@ -1648,7 +1851,7 @@ public partial class MainWindow : Window
     private static Button ActionButton(string text, EventHandler<RoutedEventArgs> action)
     {
         var button = new Button { Content = text, Classes = { "action" } };
-        if (text is "Continue with Telegram" or "Continue" or "Save settings" or "Add conversation")
+        if (text is "Continue with Telegram" or "Continue" or "Save settings" or "Add conversation" or "Save & Continue")
             button.Classes.Add("primary");
         button.Click += action;
         return button;

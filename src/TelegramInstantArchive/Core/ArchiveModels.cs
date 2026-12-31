@@ -61,6 +61,10 @@ public sealed record ArchiveSettings(
     public bool ArchiveAudio { get; init; } = true;
     public bool ArchiveOther { get; init; } = true;
     public bool BackupDatabase { get; init; }
+    public string ThemeMode { get; init; } = "Dark";
+    public string AccentColor { get; init; } = "Blue";
+    public bool AppearanceOnboardingComplete { get; init; }
+    public int RefreshIntervalSeconds { get; init; } = 30;
 
     public static ArchiveSettings Default(string localDataDirectory) => new(
         Path.Combine(AppContext.BaseDirectory, "archived"),

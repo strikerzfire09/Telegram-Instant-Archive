@@ -2,106 +2,147 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="TelegramInstantArchive.MainWindow"
         Title="Telegram Instant Archive"
-        Width="1280" Height="820" MinWidth="960" MinHeight="640"
-        RequestedThemeVariant="Dark" Background="#101720"
+        Width="1320" Height="860" MinWidth="900" MinHeight="600"
+        RequestedThemeVariant="Dark" Background="{DynamicResource C0D141D}"
         WindowStartupLocation="CenterScreen">
+  <Window.Resources>
+    <SolidColorBrush x:Key="C0D141D">#0D141D</SolidColorBrush>
+    <SolidColorBrush x:Key="C0F1822">#0F1822</SolidColorBrush>
+    <SolidColorBrush x:Key="C111A24">#111A24</SolidColorBrush>
+    <SolidColorBrush x:Key="C111B26">#111B26</SolidColorBrush>
+    <SolidColorBrush x:Key="C172431">#172431</SolidColorBrush>
+    <SolidColorBrush x:Key="C1B2A39">#1B2A39</SolidColorBrush>
+    <SolidColorBrush x:Key="C1B3348">#1B3348</SolidColorBrush>
+    <SolidColorBrush x:Key="C2586C9">#2586C9</SolidColorBrush>
+    <SolidColorBrush x:Key="C263646">#263646</SolidColorBrush>
+    <SolidColorBrush x:Key="C2B4054">#2B4054</SolidColorBrush>
+    <SolidColorBrush x:Key="C2C3C4D">#2C3C4D</SolidColorBrush>
+    <SolidColorBrush x:Key="C356B91">#356B91</SolidColorBrush>
+    <SolidColorBrush x:Key="C369BDD">#369BDD</SolidColorBrush>
+    <SolidColorBrush x:Key="C48A9E3">#48A9E3</SolidColorBrush>
+    <SolidColorBrush x:Key="C73C2F5">#73C2F5</SolidColorBrush>
+    <SolidColorBrush x:Key="C74899D">#74899D</SolidColorBrush>
+    <SolidColorBrush x:Key="C8297AA">#8297AA</SolidColorBrush>
+    <SolidColorBrush x:Key="C8298AD">#8298AD</SolidColorBrush>
+    <SolidColorBrush x:Key="C879DB2">#879DB2</SolidColorBrush>
+    <SolidColorBrush x:Key="CAAB9C9">#AAB9C9</SolidColorBrush>
+    <SolidColorBrush x:Key="CB8C9D9">#B8C9D9</SolidColorBrush>
+    <SolidColorBrush x:Key="CB9E1FF">#B9E1FF</SolidColorBrush>
+    <SolidColorBrush x:Key="CC7D4E1">#C7D4E1</SolidColorBrush>
+    <SolidColorBrush x:Key="CD7E2EC">#D7E2EC</SolidColorBrush>
+    <SolidColorBrush x:Key="CE6EDF5">#E6EDF5</SolidColorBrush>
+    <SolidColorBrush x:Key="CEDF5FC">#EDF5FC</SolidColorBrush>
+    <SolidColorBrush x:Key="CF2F7FC">#F2F7FC</SolidColorBrush>
+    <SolidColorBrush x:Key="CF3F7FB">#F3F7FB</SolidColorBrush>
+    <SolidColorBrush x:Key="CFFFFFF">#FFFFFF</SolidColorBrush>
+  </Window.Resources>
   <Window.Styles>
     <Style Selector="TextBlock">
-      <Setter Property="Foreground" Value="#DDE8F3" />
+      <Setter Property="Foreground" Value="{DynamicResource CE6EDF5}" />
     </Style>
     <Style Selector="Button.nav">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.18" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.18" />
+        </Transitions>
+      </Setter>
       <Setter Property="HorizontalContentAlignment" Value="Left" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="Padding" Value="14,12" />
-      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="Padding" Value="14,11" />
+      <Setter Property="CornerRadius" Value="10" />
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="#B5C2D1" />
+      <Setter Property="Foreground" Value="{DynamicResource CAAB9C9}" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="FontSize" Value="14" />
-      <Setter Property="Margin" Value="0,3" />
+      <Setter Property="Margin" Value="0,2" />
     </Style>
     <Style Selector="Button.nav:pointerover">
-      <Setter Property="Background" Value="#233244" />
-      <Setter Property="Foreground" Value="#EDF5FF" />
+      <Setter Property="Background" Value="{DynamicResource C1B2A39}" />
+      <Setter Property="Foreground" Value="{DynamicResource CF2F7FC}" />
     </Style>
     <Style Selector="Button.nav.active">
-      <Setter Property="Background" Value="#203B55" />
-      <Setter Property="Foreground" Value="#9FD3FF" />
+      <Setter Property="Background" Value="{DynamicResource C1B3348}" />
+      <Setter Property="Foreground" Value="{DynamicResource CB9E1FF}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="Path.navIcon">
       <Setter Property="Width" Value="18" />
       <Setter Property="Height" Value="18" />
       <Setter Property="Stretch" Value="Uniform" />
-      <Setter Property="Stroke" Value="#91A9C0" />
+      <Setter Property="Stroke" Value="{DynamicResource C879DB2}" />
       <Setter Property="StrokeThickness" Value="1.6" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.action">
-      <Setter Property="Padding" Value="14,9" />
-      <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="Padding" Value="16,10" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="MinHeight" Value="40" />
       <Setter Property="MinWidth" Value="90" />
     </Style>
     <Style Selector="Button.action:pointerover">
-      <Setter Property="Background" Value="#314458" />
+      <Setter Property="Background" Value="{DynamicResource C2B4054}" />
     </Style>
     <Style Selector="Button.action:disabled">
       <Setter Property="Opacity" Value="0.48" />
     </Style>
     <Style Selector="Button.primary">
-      <Setter Property="Background" Value="#2575B8" />
-      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="Background" Value="{DynamicResource C2586C9}" />
+      <Setter Property="Foreground" Value="{DynamicResource CFFFFFF}" />
       <Setter Property="BorderThickness" Value="0" />
     </Style>
     <Style Selector="Button.primary:pointerover">
-      <Setter Property="Background" Value="#318ACF" />
+      <Setter Property="Background" Value="{DynamicResource C369BDD}" />
     </Style>
     <Style Selector="TextBox">
-      <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="MinHeight" Value="42" />
-      <Setter Property="Background" Value="#101923" />
-      <Setter Property="BorderBrush" Value="#314356" />
-      <Setter Property="Foreground" Value="#EDF5FC" />
-      <Setter Property="CaretBrush" Value="#78B8F3" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="MinHeight" Value="44" />
+      <Setter Property="Background" Value="{DynamicResource C111B26}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource C2C3C4D}" />
+      <Setter Property="Foreground" Value="{DynamicResource CEDF5FC}" />
+      <Setter Property="CaretBrush" Value="{DynamicResource C73C2F5}" />
+      <Setter Property="SelectionBrush" Value="{DynamicResource C356B91}" />
+    </Style>
+    <Style Selector="TextBox:focus">
+      <Setter Property="BorderBrush" Value="{DynamicResource C48A9E3}" />
     </Style>
     <Style Selector="ComboBox">
-      <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="MinHeight" Value="38" />
-      <Setter Property="Background" Value="#101923" />
-      <Setter Property="BorderBrush" Value="#314356" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="MinHeight" Value="40" />
+      <Setter Property="Background" Value="{DynamicResource C111B26}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource C2C3C4D}" />
     </Style>
     <Style Selector="NumericUpDown">
-      <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="MinHeight" Value="42" />
-      <Setter Property="Background" Value="#101923" />
-      <Setter Property="BorderBrush" Value="#314356" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="MinHeight" Value="44" />
+      <Setter Property="Background" Value="{DynamicResource C111B26}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource C2C3C4D}" />
     </Style>
     <Style Selector="CheckBox">
-      <Setter Property="Foreground" Value="#C9D7E6" />
+      <Setter Property="Foreground" Value="{DynamicResource CC7D4E1}" />
       <Setter Property="Margin" Value="0,3" />
     </Style>
     <Style Selector="ScrollBar">
       <Setter Property="Opacity" Value="0.7" />
     </Style>
   </Window.Styles>
-  <Grid RowDefinitions="68,*,34" ColumnDefinitions="248,*">
-    <Border Grid.RowSpan="3" Background="#16212D" BorderThickness="0,0,1,0" BorderBrush="#293849"
-            Padding="12,20,12,12">
+  <Grid RowDefinitions="70,*,36" ColumnDefinitions="232,*">
+    <Border Grid.RowSpan="3" Background="{DynamicResource C111A24}" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource C263646}"
+            Padding="12,22,12,14">
       <ScrollViewer HorizontalContentAlignment="Stretch" HorizontalScrollBarVisibility="Disabled">
         <StackPanel x:Name="NavigationPanel" Spacing="2">
-          <StackPanel Orientation="Horizontal" Spacing="11" Margin="8,0,0,34">
-            <Border Width="42" Height="42" CornerRadius="13" Background="#287CB9">
+          <StackPanel Orientation="Horizontal" Spacing="11" Margin="8,0,0,32">
+            <Border Width="42" Height="42" CornerRadius="14" Background="{DynamicResource C2586C9}">
               <Path Data="M 3,12 L 22,4 L 17,21 L 11,16 L 8,19 L 8,14 L 18,7 L 6,13 Z"
                     Fill="White" Width="23" Height="23" Stretch="Uniform"
                     HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
             <StackPanel VerticalAlignment="Center" Spacing="1">
-              <TextBlock Text="Telegram Archive" Foreground="#F1F6FC" FontSize="16" FontWeight="SemiBold" />
-              <TextBlock Text="Instant Archive" Foreground="#91A6BA" FontSize="11" />
+              <TextBlock Text="Telegram Archive" Foreground="{DynamicResource CF3F7FB}" FontSize="15" FontWeight="SemiBold" />
+              <TextBlock Text="INSTANT ARCHIVE" Foreground="{DynamicResource C8298AD}" FontSize="9" FontWeight="SemiBold" />
             </StackPanel>
           </StackPanel>
-          <TextBlock Text="WORKSPACE" FontSize="11" FontWeight="SemiBold" Foreground="#8296AB" Margin="13,0,0,10" />
+          <TextBlock Text="WORKSPACE" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource C74899D}" Margin="13,0,0,9" />
           <Button Classes="nav" Tag="Login" Click="Navigation_Click">
             <StackPanel Orientation="Horizontal" Spacing="12">
               <Path Classes="navIcon" Data="M 12,3 A 4,4 0 1 0 12,11 A 4,4 0 1 0 12,3 M 4,21 C 4,13 20,13 20,21" />
@@ -144,7 +185,7 @@
               <TextBlock Text="Storage Statistics" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Border Height="1" Background="#293849" Margin="10,15,10,12" />
+          <Border Height="1" Background="{DynamicResource C263646}" Margin="10,14,10,11" />
           <Button Classes="nav" Tag="Settings" Click="Navigation_Click">
             <StackPanel Orientation="Horizontal" Spacing="12">
               <Path Classes="navIcon" Data="M 4,6 H 20 M 4,12 H 20 M 4,18 H 20 M 8,3 V 9 M 16,9 V 15 M 10,15 V 21" />
@@ -154,26 +195,32 @@
         </StackPanel>
       </ScrollViewer>
     </Border>
-    <Border Grid.Column="1" Background="#141E29" Padding="24,0" BorderThickness="0,0,0,1" BorderBrush="#293849">
-      <Grid ColumnDefinitions="*,Auto,Auto" VerticalAlignment="Center">
+    <Border Grid.Column="1" Background="{DynamicResource C0F1822}" Padding="30,0" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource C263646}">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" VerticalAlignment="Center">
         <StackPanel VerticalAlignment="Center" Spacing="1">
-          <TextBlock Text="WORKSPACE" Foreground="#72879A" FontSize="10" FontWeight="SemiBold" />
-          <TextBlock Text="Local archive" Foreground="#C7D7E6" FontSize="13" />
+          <TextBlock Text="TELEGRAM INSTANT ARCHIVE" Foreground="{DynamicResource C74899D}" FontSize="9" FontWeight="SemiBold" />
+          <TextBlock Text="Your private archive" Foreground="{DynamicResource CD7E2EC}" FontSize="13" />
         </StackPanel>
-        <Border Grid.Column="1" Background="#202E3C" CornerRadius="16" Padding="12,6"
-                VerticalAlignment="Center" Margin="0,0,12,0">
-          <TextBlock x:Name="StatusText" Text="Not connected" Foreground="#B7C9DA"
-                     FontSize="12" VerticalAlignment="Center" />
+        <Border Grid.Column="1" Background="{DynamicResource C172431}" CornerRadius="16" Padding="12,7"
+                VerticalAlignment="Center" Margin="0,0,2,0">
+          <TextBlock x:Name="StatusText" Text="Not connected" Foreground="{DynamicResource CB8C9D9}"
+                     FontSize="11" VerticalAlignment="Center" />
         </Border>
         <Button x:Name="ConnectionButton" Grid.Column="2" Classes="action primary"
                 Content="Connect" Click="Connection_Click" />
       </Grid>
     </Border>
     <ContentControl x:Name="PageContent" Grid.Row="1" Grid.Column="1"
-                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
-    <Border Grid.Row="2" Grid.Column="1" Padding="24,0" Background="#141E29"
-            BorderThickness="0,1,0,0" BorderBrush="#293849">
-      <TextBlock Text="Your archive stays on this device" FontSize="11" Foreground="#91A6BA"
+                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+      <ContentControl.Transitions>
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.22" />
+        </Transitions>
+      </ContentControl.Transitions>
+    </ContentControl>
+    <Border Grid.Row="2" Grid.Column="1" Padding="30,0" Background="{DynamicResource C0F1822}"
+            BorderThickness="0,1,0,0" BorderBrush="{DynamicResource C263646}">
+      <TextBlock Text="Stored locally on this device" FontSize="10" Foreground="{DynamicResource C8297AA}"
                  VerticalAlignment="Center" />
     </Border>
   </Grid>
