@@ -15,12 +15,16 @@ public sealed class TelegramAccountStore
 {
     private readonly string _dataDirectory;
     private readonly string _path;
+    private readonly ISecureCredentialStore? _secureCredentialStore;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private TelegramAccountState _state = TelegramAccountState.Empty;
 
-    public TelegramAccountStore(string dataDirectory)
+    public TelegramAccountStore(
+        string dataDirectory,
+        ISecureCredentialStore? secureCredentialStore = null)
     {
         _dataDirectory = dataDirectory;
+        _secureCredentialStore = secureCredentialStore;
         Directory.CreateDirectory(dataDirectory);
         _path = Path.Combine(dataDirectory, "accounts.json");
     }
@@ -143,6 +147,75 @@ public sealed class TelegramAccountStore
         }
     }
 
+    public async Task SavePhoneNumberAsync(
+        string accountId,
+        string phoneNumber,
+        CancellationToken cancellationToken = default)
+    {
+        if (_secureCredentialStore is null)
+            throw new InvalidOperationException("Secure storage is unavailable.");
+        if (string.IsNullOrWhiteSpace(phoneNumber))
+            throw new ArgumentException("A phone number is required.", nameof(phoneNumber));
+        if (_state.Accounts.All(account => account.Id != accountId))
+            throw new InvalidOperationException("The Telegram account is not saved.");
+
+        await _secureCredentialStore.SetAsync(PhoneNumberKey(accountId), phoneNumber.Trim(), cancellationToken);
+    }
+
+    public async Task<string?> GetPhoneNumberAsync(
+        string accountId,
+        CancellationToken cancellationToken = default)
+    {
+        if (_secureCredentialStore is null)
+            throw new InvalidOperationException("Secure storage is unavailable.");
+        if (_state.Accounts.All(account => account.Id != accountId))
+            throw new InvalidOperationException("The Telegram account is not saved.");
+
+        return await _secureCredentialStore.GetAsync(PhoneNumberKey(accountId), cancellationToken);
+    }
+
+    public async Task<TelegramAccountState> RemoveAsync(
+        string accountId,
+        CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (_state.Accounts.All(account => account.Id != accountId))
+                throw new InvalidOperationException("The Telegram account is not saved.");
+
+            if (_secureCredentialStore is not null)
+                await _secureCredentialStore.DeleteAsync(PhoneNumberKey(accountId), cancellationToken);
+
+            var accounts = _state.Accounts
+                .Where(account => account.Id != accountId)
+                .ToList();
+            var selectedAccountId = _state.SelectedAccountId == accountId
+                ? accounts.FirstOrDefault()?.Id
+                : _state.SelectedAccountId;
+            _state = new TelegramAccountState(selectedAccountId, accounts);
+            await SaveAsync(cancellationToken);
+
+            if (accountId == "legacy")
+            {
+                DeleteIfExists(Path.Combine(_dataDirectory, "telegram.session"));
+                DeleteIfExists(Path.Combine(_dataDirectory, "telegram-updates.state"));
+            }
+            else
+            {
+                var sessionDirectory = GetSessionDirectory(accountId);
+                if (Directory.Exists(sessionDirectory))
+                    Directory.Delete(sessionDirectory, recursive: true);
+            }
+
+            return _state;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public string GetSessionDirectory(string accountId)
     {
         if (accountId == "legacy")
@@ -176,4 +249,12 @@ public sealed class TelegramAccountStore
             state.Accounts.All(account => account.Id != state.SelectedAccountId))
             throw new InvalidDataException("The selected Telegram account is not in the saved account list.");
     }
+
+    private static void DeleteIfExists(string path)
+    {
+        if (File.Exists(path))
+            File.Delete(path);
+    }
+
+    private static string PhoneNumberKey(string accountId) => $"telegram-account-phone-{accountId}";
 }

@@ -2,20 +2,23 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="TelegramInstantArchive.MainWindow"
         Title="Telegram Instant Archive"
-        Width="1200" Height="790" MinWidth="900" MinHeight="620"
+        Width="1280" Height="820" MinWidth="960" MinHeight="640"
         RequestedThemeVariant="Dark" Background="#101720"
         WindowStartupLocation="CenterScreen">
   <Window.Styles>
+    <Style Selector="TextBlock">
+      <Setter Property="Foreground" Value="#DDE8F3" />
+    </Style>
     <Style Selector="Button.nav">
       <Setter Property="HorizontalContentAlignment" Value="Left" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="Padding" Value="13,11" />
+      <Setter Property="Padding" Value="14,12" />
       <Setter Property="CornerRadius" Value="9" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="#B5C2D1" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="FontSize" Value="14" />
-      <Setter Property="Margin" Value="0,2" />
+      <Setter Property="Margin" Value="0,3" />
     </Style>
     <Style Selector="Button.nav:pointerover">
       <Setter Property="Background" Value="#233244" />
@@ -40,6 +43,12 @@
       <Setter Property="MinHeight" Value="36" />
       <Setter Property="MinWidth" Value="90" />
     </Style>
+    <Style Selector="Button.action:pointerover">
+      <Setter Property="Background" Value="#314458" />
+    </Style>
+    <Style Selector="Button.action:disabled">
+      <Setter Property="Opacity" Value="0.48" />
+    </Style>
     <Style Selector="Button.primary">
       <Setter Property="Background" Value="#2575B8" />
       <Setter Property="Foreground" Value="#FFFFFF" />
@@ -50,20 +59,39 @@
     </Style>
     <Style Selector="TextBox">
       <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="MinHeight" Value="38" />
+      <Setter Property="MinHeight" Value="42" />
+      <Setter Property="Background" Value="#101923" />
+      <Setter Property="BorderBrush" Value="#314356" />
+      <Setter Property="Foreground" Value="#EDF5FC" />
+      <Setter Property="CaretBrush" Value="#78B8F3" />
     </Style>
     <Style Selector="ComboBox">
       <Setter Property="CornerRadius" Value="8" />
       <Setter Property="MinHeight" Value="38" />
+      <Setter Property="Background" Value="#101923" />
+      <Setter Property="BorderBrush" Value="#314356" />
+    </Style>
+    <Style Selector="NumericUpDown">
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="MinHeight" Value="42" />
+      <Setter Property="Background" Value="#101923" />
+      <Setter Property="BorderBrush" Value="#314356" />
+    </Style>
+    <Style Selector="CheckBox">
+      <Setter Property="Foreground" Value="#C9D7E6" />
+      <Setter Property="Margin" Value="0,3" />
+    </Style>
+    <Style Selector="ScrollBar">
+      <Setter Property="Opacity" Value="0.7" />
     </Style>
   </Window.Styles>
-  <Grid RowDefinitions="64,*,32" ColumnDefinitions="232,*">
+  <Grid RowDefinitions="68,*,34" ColumnDefinitions="248,*">
     <Border Grid.RowSpan="3" Background="#16212D" BorderThickness="0,0,1,0" BorderBrush="#293849"
             Padding="12,20,12,12">
       <ScrollViewer HorizontalContentAlignment="Stretch" HorizontalScrollBarVisibility="Disabled">
         <StackPanel x:Name="NavigationPanel" Spacing="2">
-          <StackPanel Orientation="Horizontal" Spacing="10" Margin="8,0,0,32">
-            <Border Width="40" Height="40" CornerRadius="12" Background="#287CB9">
+          <StackPanel Orientation="Horizontal" Spacing="11" Margin="8,0,0,34">
+            <Border Width="42" Height="42" CornerRadius="13" Background="#287CB9">
               <Path Data="M 3,12 L 22,4 L 17,21 L 11,16 L 8,19 L 8,14 L 18,7 L 6,13 Z"
                     Fill="White" Width="23" Height="23" Stretch="Uniform"
                     HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -128,7 +156,10 @@
     </Border>
     <Border Grid.Column="1" Background="#141E29" Padding="24,0" BorderThickness="0,0,0,1" BorderBrush="#293849">
       <Grid ColumnDefinitions="*,Auto,Auto" VerticalAlignment="Center">
-        <TextBlock Text="Local workspace" Foreground="#91A6BA" FontSize="13" VerticalAlignment="Center" />
+        <StackPanel VerticalAlignment="Center" Spacing="1">
+          <TextBlock Text="WORKSPACE" Foreground="#72879A" FontSize="10" FontWeight="SemiBold" />
+          <TextBlock Text="Local archive" Foreground="#C7D7E6" FontSize="13" />
+        </StackPanel>
         <Border Grid.Column="1" Background="#202E3C" CornerRadius="16" Padding="12,6"
                 VerticalAlignment="Center" Margin="0,0,12,0">
           <TextBlock x:Name="StatusText" Text="Not connected" Foreground="#B7C9DA"

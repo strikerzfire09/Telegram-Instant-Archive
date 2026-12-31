@@ -3,9 +3,9 @@
 ## Prerequisites
 
 - .NET 8 SDK.
-- Windows 10/11, macOS, or Linux for the corresponding desktop build.
+- Windows 10/11, macOS, or Linux for the corresponding native build.
 
-Telegram API configuration is not required to compile or run tests. For live Telegram sign-in, the app publisher must provision its `TELEGRAM_API_ID` and `TELEGRAM_API_HASH`. End users do not need to register for or enter these values. The login page displays a configuration message when a distribution is not provisioned.
+Telegram API configuration is not required to compile or publish the app. Users can provide credentials during first launch; developer `.env` configuration is optional.
 
 ## Restore, build, and test
 
@@ -31,9 +31,39 @@ To run the Windows-specific target:
 dotnet run --project src\TelegramInstantArchive\TelegramInstantArchive.csproj --framework net8.0-windows10.0.17763.0
 ```
 
-## Publish a self-contained application
+## Build a self-contained application
 
-Publish from the target OS. Output is platform-specific; builds should be signed/notarized before public distribution where required.
+Run the matching helper from the repository root, or pass its path from another working directory. Choose an output mode:
+
+1. **System install** installs for the current user without requiring administrator access. Windows uses `%LOCALAPPDATA%\Programs\TelegramInstantArchive` and adds a Start Menu shortcut. Linux uses `~/.local/opt/TelegramInstantArchive` and adds an applications-menu entry. macOS creates `~/Applications/Telegram Instant Archive.app`. Updates preserve the installed `archived` directory.
+2. **Portable executable** publishes a self-contained single-file apphost (`.exe` on Windows).
+3. **Binaries and executable folder** publishes a self-contained folder containing the apphost and required dependencies.
+
+The helpers run the test suite first by default and use unique timestamped build folders under `publish/local/`, so the portable and folder modes do not overwrite existing builds or archive data.
+
+**Windows PowerShell:**
+
+```powershell
+.\builder.ps1
+```
+
+For non-interactive use, pass `-Choice 1`, `-Choice 2`, or `-Choice 3`.
+
+For Command Prompt:
+
+```bat
+builder.cmd
+```
+
+**Linux or macOS:**
+
+```sh
+sh builder.sh
+```
+
+For non-interactive use, pass `--mode 1`, `--mode 2`, or `--mode 3`. Add `-SkipTests` to `builder.ps1`, or `--skip-tests` to `builder.sh`, to skip the test run. Portable and folder outputs are placed in `publish/local/<runtime-id>/<timestamp>/`. The Windows apphost ends in `.exe`; Linux and macOS apphosts are named `TelegramInstantArchive`.
+
+The scripts build the host platform and architecture. For cross-publishing or release packaging, use the commands and matrix below. Builds should be signed/notarized before public distribution where required.
 
 ### Windows x64
 

@@ -271,18 +271,12 @@ For detailed build instructions, platform-specific requirements, and publishing 
 dotnet test TelegramInstantArchive.sln
 ```
 
-### Windows Publishing
+### Build a local app
 
-The refreshed self-contained Windows x64 executable is available at:
-
-```text
-publish/win-x64-dotenv/TelegramInstantArchive.exe
-```
-
-The project can also be published for macOS and Linux, with each build targeting its respective operating system and architecture.
+Run `.\builder.ps1` on Windows or `sh builder.sh` on Linux/macOS, then choose **1** to install for the current user, **2** for a portable single-file app, or **3** for a folder containing the executable and its dependencies. The helper runs tests by default. See [Building Documentation](building.md) for output locations and non-interactive options.
 
 > [!NOTE]
-> An MSI/MSIX installer and code signing are not currently included. macOS distributions should be signed and notarized before public distribution.
+> A distributable MSI/MSIX installer and code signing are not currently included. macOS distributions should be signed and notarized before public distribution.
 
 ---
 

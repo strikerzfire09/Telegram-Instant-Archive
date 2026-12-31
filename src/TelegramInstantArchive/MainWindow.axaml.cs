@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private readonly ArchiveStore _store;
     private readonly string _dataDirectory;
     private readonly LocalSettings _localSettings;
+    private readonly ISecureCredentialStore _secureCredentialStore;
     private readonly TelegramAccountStore _accountStore;
     private readonly TelegramConfigurationProvider _telegramConfiguration;
     private readonly AppLogger _logger;
@@ -43,6 +44,7 @@ public partial class MainWindow : Window
     private string _returnAfterConfiguration = "Login";
     private string _loginPhoneNumber = string.Empty;
     private string? _pendingPhoneNumber;
+    private bool _connecting;
     public bool AllowClose { get; set; }
 
     public MainWindow() : this(((App)Application.Current!).Store, ((App)Application.Current!).DataDirectory) { }
@@ -53,8 +55,9 @@ public partial class MainWindow : Window
         _store = store;
         _dataDirectory = dataDirectory;
         _localSettings = new LocalSettings(dataDirectory);
-        _accountStore = new TelegramAccountStore(dataDirectory);
-        _telegramConfiguration = new TelegramConfigurationProvider(new LatchkeySecureCredentialStore());
+        _secureCredentialStore = new LatchkeySecureCredentialStore();
+        _accountStore = new TelegramAccountStore(dataDirectory, _secureCredentialStore);
+        _telegramConfiguration = new TelegramConfigurationProvider(_secureCredentialStore);
         _logger = new AppLogger(dataDirectory);
         _settings = ArchiveSettings.Default(dataDirectory);
         _notifications = new WindowNotificationManager(this)
@@ -75,7 +78,16 @@ public partial class MainWindow : Window
         try
         {
             _settings = await _localSettings.LoadAsync();
-            _accountState = await _accountStore.LoadAsync();
+            try
+            {
+                _accountState = await _accountStore.LoadAsync();
+            }
+            catch (Exception exception)
+            {
+                await _logger.WriteAsync("Warning", "Saved Telegram account state could not be loaded.", exception);
+                _accountState = TelegramAccountState.Empty;
+                ShowNotification("Saved accounts unavailable", "The saved account list could not be read. A new account can be added from Telegram sign-in.");
+            }
             if (_settings.BackupDatabase)
             {
                 var backupDirectory = Path.Combine(_dataDirectory, "backups");
@@ -92,7 +104,11 @@ public partial class MainWindow : Window
                 _configurationError = exception.Message;
             }
             if (_apiCredentials is null && _configurationError is null)
-                _configurationError = _telegramConfiguration.ConfigurationError;
+            {
+                if (_telegramConfiguration.ConfigurationError is not null &&
+                    !_telegramConfiguration.ConfigurationError.Contains("not configured", StringComparison.OrdinalIgnoreCase))
+                    _configurationError = _telegramConfiguration.ConfigurationError;
+            }
             _page = InitialPageFor(_apiCredentials);
             RenderPage();
             if (_settings.StartWithWindows)
@@ -164,52 +180,80 @@ public partial class MainWindow : Window
         await StartConnectionAsync();
     }
 
-    private async Task StartConnectionAsync(string? phoneNumber = null)
+    private async Task StartConnectionAsync(string? phoneNumber = null, string? selectedAccountId = null)
     {
+        if (_connecting)
+        {
+            ShowNotification("Telegram connection already in progress", "Wait for the current sign-in attempt to finish.");
+            return;
+        }
+
+        _connecting = true;
+        SetConnectionButton("Connecting…");
         try
         {
-            _apiCredentials ??= await _telegramConfiguration.GetCredentialsAsync();
-        }
-        catch (TelegramCredentialStorageException exception)
-        {
-            _configurationError = exception.Message;
-            _page = "ApiConfiguration";
-            RenderPage();
-            return;
-        }
+            try
+            {
+                _apiCredentials ??= await _telegramConfiguration.GetCredentialsAsync();
+            }
+            catch (TelegramCredentialStorageException exception)
+            {
+                _configurationError = exception.Message;
+                _page = "ApiConfiguration";
+                RenderPage();
+                return;
+            }
 
-        if (_apiCredentials is null)
-        {
-            _page = "ApiConfiguration";
-            RenderPage();
-            SetStatus("API configuration required");
-            return;
-        }
+            if (_apiCredentials is null)
+            {
+                _page = "ApiConfiguration";
+                RenderPage();
+                SetStatus("API configuration required");
+                return;
+            }
 
-        if (_monitor is not null)
-        {
-            await _monitor.DisposeAsync();
-            _monitor = null;
-        }
+            if (_monitor is not null)
+            {
+                await _monitor.DisposeAsync();
+                _monitor = null;
+            }
 
-        if (!string.IsNullOrWhiteSpace(phoneNumber))
-        {
-            _accountState = await _accountStore.AddOrSelectAsync(phoneNumber);
-        }
-        else if (_accountState.SelectedAccountId is null)
-        {
-            _accountState = await _accountStore.EnsureLegacyAsync();
-        }
+            if (selectedAccountId is not null)
+                _accountState = await _accountStore.SelectAsync(selectedAccountId);
+            else if (!string.IsNullOrWhiteSpace(phoneNumber))
+                _accountState = await _accountStore.AddOrSelectAsync(phoneNumber);
+            else if (_accountState.SelectedAccountId is null)
+                _accountState = await _accountStore.EnsureLegacyAsync();
 
-        var accountId = _accountState.SelectedAccountId
-            ?? throw new InvalidOperationException("No Telegram account is selected.");
-        await ConnectAsync(_apiCredentials.ApiId, _apiCredentials.ApiHash, phoneNumber, accountId);
+            var accountId = _accountState.SelectedAccountId
+                ?? throw new InvalidOperationException("No Telegram account is selected.");
+            if (!string.IsNullOrWhiteSpace(phoneNumber))
+                await RememberPhoneNumberAsync(accountId, phoneNumber);
+            await ConnectAsync(_apiCredentials.ApiId, _apiCredentials.ApiHash, phoneNumber, accountId);
+        }
+        finally
+        {
+            _connecting = false;
+            if (_monitor is null)
+                SetConnectionButton("Connect");
+        }
     }
 
     private async Task ConnectAccountAsync(string accountId)
     {
         _accountState = await _accountStore.SelectAsync(accountId);
-        await StartConnectionAsync();
+        string? phoneNumber = null;
+        try
+        {
+            phoneNumber = await _accountStore.GetPhoneNumberAsync(accountId);
+        }
+        catch (Exception exception)
+        {
+            await _logger.WriteAsync(
+                "Warning",
+                $"Could not retrieve the saved Telegram phone number ({exception.GetType().Name}).");
+        }
+        await StartConnectionAsync(phoneNumber, accountId);
     }
 
     private async Task ConnectAsync(string apiId, string apiHash, string? phoneNumber, string accountId)
@@ -297,7 +341,30 @@ public partial class MainWindow : Window
             host.Content = BuildLoginPromptPage(question, completion);
             SetStatus("Telegram sign-in");
         });
-        return await completion.Task;
+        var response = await completion.Task;
+        if (question.Contains("phone number", StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(response) &&
+            _accountState.SelectedAccountId is { } accountId)
+            await RememberPhoneNumberAsync(accountId, response);
+        return response;
+    }
+
+    private async Task RememberPhoneNumberAsync(string accountId, string phoneNumber)
+    {
+        try
+        {
+            await _accountStore.SavePhoneNumberAsync(accountId, phoneNumber);
+        }
+        catch (Exception exception)
+        {
+            await _logger.WriteAsync(
+                "Warning",
+                $"Could not securely remember a Telegram account phone number ({exception.GetType().Name}).");
+            Dispatcher.UIThread.Post(() =>
+                ShowNotification(
+                    "Phone number not remembered",
+                    "The account session can still connect, but you may need to enter its phone number again."));
+        }
     }
 
     private void RenderPage()
@@ -337,10 +404,29 @@ public partial class MainWindow : Window
     {
         var content = new StackPanel
         {
-            Width = 500,
+            MaxWidth = 560,
             Spacing = 12,
-            HorizontalAlignment = HorizontalAlignment.Center
+            HorizontalAlignment = HorizontalAlignment.Stretch
         };
+        content.Children.Add(new Border
+        {
+            Width = 52,
+            Height = 52,
+            CornerRadius = new CornerRadius(16),
+            Background = new SolidColorBrush(Color.Parse("#2C82C3")),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Child = new Avalonia.Controls.Shapes.Path
+            {
+                Data = Geometry.Parse("M 12,3 L 21,7 V 12 C 21,17 17,21 12,23 C 7,21 3,17 3,12 V 7 Z M 8,12 L 11,15 L 17,9"),
+                Stroke = Brushes.White,
+                StrokeThickness = 1.8,
+                Width = 27,
+                Height = 27,
+                Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        });
         content.Children.Add(new TextBlock
         {
             Text = "Configure Telegram API",
@@ -367,7 +453,7 @@ public partial class MainWindow : Window
             Increment = 1,
             FormatString = "0",
             Value = _apiIdValue,
-            Width = 500,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             MinHeight = 42
         };
         apiId.PropertyChanged += (_, args) =>
@@ -387,26 +473,42 @@ public partial class MainWindow : Window
             Text = _apiHashInput,
             PasswordChar = _showApiHash ? '\0' : '•',
             Watermark = "Enter your Telegram API hash",
-            Width = 400,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             MinHeight = 42
         };
         apiHash.TextChanged += (_, _) => _apiHashInput = apiHash.Text ?? string.Empty;
-        var hashActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        var hashActions = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            ColumnSpacing = 8
+        };
         hashActions.Children.Add(apiHash);
-        hashActions.Children.Add(ActionButton(_showApiHash ? "Hide" : "Show", (_, _) =>
+        Button? visibilityButton = null;
+        visibilityButton = ActionButton(_showApiHash ? "Hide" : "Show", (_, _) =>
         {
             _showApiHash = !_showApiHash;
             apiHash.PasswordChar = _showApiHash ? '\0' : '•';
-            ((Button)hashActions.Children[1]).Content = _showApiHash ? "Hide" : "Show";
-        }));
-        content.Children.Add(hashActions);
-        content.Children.Add(new TextBlock
-        {
-            Text = "Don't have your API credentials? Visit Telegram's official developer portal, sign in with your Telegram account, and obtain your API ID and API Hash.",
-            TextWrapping = TextWrapping.Wrap,
-            FontSize = 13,
-            Opacity = 0.72
+            visibilityButton!.Content = _showApiHash ? "Hide" : "Show";
         });
+        Grid.SetColumn(visibilityButton, 1);
+        hashActions.Children.Add(visibilityButton);
+        content.Children.Add(hashActions);
+        var developerInfo = new Border
+        {
+            Padding = new Thickness(14),
+            CornerRadius = new CornerRadius(10),
+            Background = new SolidColorBrush(Color.Parse("#192A38")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#294255")),
+            BorderThickness = new Thickness(1),
+            Child = new TextBlock
+            {
+                Text = "Don't have API credentials? Sign in to Telegram's official developer portal and create an application.",
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 13,
+                Opacity = 0.78
+            }
+        };
+        content.Children.Add(developerInfo);
         var portalLink = new TextBlock
         {
             Text = "https://my.telegram.org",
@@ -529,17 +631,17 @@ public partial class MainWindow : Window
     {
         var content = new StackPanel
         {
-            Width = 500,
-            Spacing = 12,
-            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+            MaxWidth = 560,
+            Spacing = 14,
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
         };
         content.Children.Add(new Border
         {
-            Width = 48,
-            Height = 48,
-            CornerRadius = new CornerRadius(14),
-            Background = new SolidColorBrush(Color.Parse("#2B6CB0")),
+            Width = 52,
+            Height = 52,
+            CornerRadius = new CornerRadius(16),
+            Background = new SolidColorBrush(Color.Parse("#2C82C3")),
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
             Child = new Avalonia.Controls.Shapes.Path
             {
@@ -555,7 +657,7 @@ public partial class MainWindow : Window
         content.Children.Add(new TextBlock
         {
             Text = "Sign in to Telegram",
-            FontSize = 32,
+            FontSize = 34,
             FontWeight = FontWeight.SemiBold
         });
         content.Children.Add(new TextBlock
@@ -575,7 +677,7 @@ public partial class MainWindow : Window
         {
             Text = _loginPhoneNumber,
             Watermark = "+1 555 123 4567",
-            Width = 500,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             MinHeight = 42
         };
         phoneNumber.TextChanged += (_, _) => _loginPhoneNumber = phoneNumber.Text?.Trim() ?? string.Empty;
@@ -591,13 +693,23 @@ public partial class MainWindow : Window
             });
             foreach (var account in _accountState.Accounts)
             {
-                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-                row.Children.Add(new TextBlock
+                var row = new Grid
                 {
-                    Text = account.DisplayName,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Width = 330,
-                    TextTrimming = TextTrimming.CharacterEllipsis
+                    ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"),
+                    ColumnSpacing = 8,
+                    Margin = new Thickness(0, 2)
+                };
+                row.Children.Add(new Border
+                {
+                    Padding = new Thickness(12, 9),
+                    CornerRadius = new CornerRadius(8),
+                    Background = new SolidColorBrush(Color.Parse("#192532")),
+                    Child = new TextBlock
+                    {
+                        Text = account.DisplayName,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    }
                 });
                 var useAccount = ActionButton(
                     _monitor?.IsConnected == true && _accountState.SelectedAccountId == account.Id
@@ -606,7 +718,14 @@ public partial class MainWindow : Window
                     async (_, _) => await ConnectAccountAsync(account.Id));
                 useAccount.IsEnabled = !(_monitor?.IsConnected == true &&
                                         _accountState.SelectedAccountId == account.Id);
+                Grid.SetColumn(useAccount, 1);
                 row.Children.Add(useAccount);
+                var removeAccount = ActionButton("Remove", async (_, _) =>
+                    await RemoveSavedAccountAsync(account.Id));
+                removeAccount.IsEnabled = !(_monitor?.IsConnected == true &&
+                                            _accountState.SelectedAccountId == account.Id);
+                Grid.SetColumn(removeAccount, 2);
+                row.Children.Add(removeAccount);
                 content.Children.Add(row);
             }
         }
@@ -677,8 +796,8 @@ public partial class MainWindow : Window
                 BorderBrush = new SolidColorBrush(Color.Parse("#2A3B4D")),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(16),
-                Padding = new Thickness(24),
-                Margin = new Thickness(24),
+                Padding = new Thickness(30),
+                Margin = new Thickness(36),
                 Child = content,
                 HorizontalAlignment = HorizontalAlignment.Center
             },
@@ -691,14 +810,14 @@ public partial class MainWindow : Window
         var secret = question.Contains("password", StringComparison.OrdinalIgnoreCase);
         var input = new TextBox
         {
-            Width = 420,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             MinHeight = 42,
             PasswordChar = secret ? '•' : '\0',
             Watermark = secret ? "Enter your Telegram password" : "Enter response"
         };
         var prompt = new StackPanel
         {
-            Width = 500,
+            MaxWidth = 560,
             Spacing = 16,
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
@@ -761,7 +880,8 @@ public partial class MainWindow : Window
 
         foreach (var button in navigation.Children.OfType<Button>().Where(button => button.Classes.Contains("nav")))
         {
-            if (Equals(button.Tag, _page))
+            var activePage = _page == "ApiConfiguration" ? "Login" : _page;
+            if (Equals(button.Tag, activePage))
                 button.Classes.Add("active");
             else
                 button.Classes.Remove("active");
@@ -787,9 +907,12 @@ public partial class MainWindow : Window
         root.Children.Add(cards);
         var status = new Border
         {
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(18),
-            Background = new SolidColorBrush(Color.Parse(_monitor?.IsConnected == true ? "#173B30" : "#282D35")),
+            CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(20),
+            Margin = new Thickness(0, 2),
+            Background = new SolidColorBrush(Color.Parse(_monitor?.IsConnected == true ? "#173B30" : "#202A36")),
+            BorderBrush = new SolidColorBrush(Color.Parse(_monitor?.IsConnected == true ? "#2A604C" : "#334252")),
+            BorderThickness = new Thickness(1),
             Child = new StackPanel
             {
                 Spacing = 5,
@@ -1068,11 +1191,34 @@ public partial class MainWindow : Window
             FontWeight = FontWeight.SemiBold,
             Margin = new Thickness(0, 12, 0, 4)
         });
-        root.Children.Add(new TextBlock
+        root.Children.Add(new Border
         {
-            Text = GetTelegramConfigurationStatus(),
-            TextWrapping = TextWrapping.Wrap,
-            Opacity = 0.72
+            Padding = new Thickness(16),
+            CornerRadius = new CornerRadius(12),
+            Margin = new Thickness(0, 8, 0, 4),
+            Background = new SolidColorBrush(Color.Parse("#192532")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#2A3B4D")),
+            BorderThickness = new Thickness(1),
+            Child = new StackPanel
+            {
+                Spacing = 5,
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Text = GetTelegramConfigurationStatus(),
+                        TextWrapping = TextWrapping.Wrap,
+                        Opacity = 0.82
+                    },
+                    new TextBlock
+                    {
+                        Text = "API credentials are kept in the operating-system credential store when configured by the app.",
+                        TextWrapping = TextWrapping.Wrap,
+                        FontSize = 12,
+                        Opacity = 0.58
+                    }
+                }
+            }
         });
         var credentialActions = new StackPanel
         {
@@ -1208,6 +1354,16 @@ public partial class MainWindow : Window
 
     private async Task RemoveSavedApiCredentialsAsync()
     {
+        if (_telegramConfiguration.CredentialSource is TelegramCredentialSource.ProcessEnvironment
+            or TelegramCredentialSource.DotEnv
+            or TelegramCredentialSource.EnvironmentAndDotEnv)
+        {
+            ShowNotification(
+                "Credentials managed externally",
+                "This credential source cannot be removed from the app. Remove or update the process environment or .env configuration.");
+            return;
+        }
+
         try
         {
             await DisposeMonitorForConfigurationChangeAsync();
@@ -1252,6 +1408,37 @@ public partial class MainWindow : Window
         _monitor = null;
         SetStatus("Disconnected");
         SetConnectionButton("Connect");
+    }
+
+    private async Task RemoveSavedAccountAsync(string accountId)
+    {
+        var confirm = await new TextPromptWindow(
+            "Type REMOVE to remove this Telegram account and delete its saved session:",
+            false,
+            "REMOVE").ShowDialog<string?>(this);
+        if (confirm != "REMOVE")
+            return;
+
+        try
+        {
+            if (_monitor?.IsConnected == true &&
+                _accountState.SelectedAccountId == accountId)
+            {
+                await _monitor.DisposeAsync();
+                _monitor = null;
+                SetStatus("Disconnected");
+                SetConnectionButton("Connect");
+            }
+            _accountState = await _accountStore.RemoveAsync(accountId);
+            _loginPhoneNumber = string.Empty;
+            RenderPage();
+            ShowNotification("Telegram account removed", "The saved account session was removed from this device.");
+        }
+        catch (Exception exception)
+        {
+            await _logger.WriteAsync("Error", "Saved Telegram account could not be removed.", exception);
+            ShowNotification("Account removal failed", "The account could not be removed. Check that it is not currently in use.");
+        }
     }
 
     private async Task AddConversationsAsync(string kind)
@@ -1383,9 +1570,9 @@ public partial class MainWindow : Window
     {
         var root = new StackPanel
         {
-            Margin = new Thickness(32, 30, 32, 30),
-            Spacing = 8,
-            MaxWidth = 1400,
+            Margin = new Thickness(40, 34, 40, 34),
+            Spacing = 10,
+            MaxWidth = 1180,
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
         root.Children.Add(new TextBlock
@@ -1394,10 +1581,16 @@ public partial class MainWindow : Window
             FontSize = 10,
             FontWeight = FontWeight.SemiBold,
             Foreground = new SolidColorBrush(Color.Parse("#83B9E8")),
-            Margin = new Thickness(0, 0, 0, 2)
+            Margin = new Thickness(0, 0, 0, 4)
         });
-        root.Children.Add(new TextBlock { Text = title, FontSize = 26, FontWeight = FontWeight.SemiBold });
-        root.Children.Add(new TextBlock { Text = subtitle, Opacity = 0.62, FontSize = 13 });
+        root.Children.Add(new TextBlock { Text = title, FontSize = 30, FontWeight = FontWeight.SemiBold });
+        root.Children.Add(new TextBlock
+        {
+            Text = subtitle,
+            Opacity = 0.68,
+            FontSize = 14,
+            Margin = new Thickness(0, 0, 0, 6)
+        });
         return root;
     }
 
@@ -1405,10 +1598,10 @@ public partial class MainWindow : Window
         new Border
         {
             Margin = new Thickness(0, 0, 0, 10),
-            Padding = new Thickness(17),
-            CornerRadius = new CornerRadius(12),
-            Background = new SolidColorBrush(Color.Parse("#192532")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#2A3B4D")),
+            Padding = new Thickness(18),
+            CornerRadius = new CornerRadius(14),
+            Background = new SolidColorBrush(Color.Parse("#1A2836")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#2E4052")),
             BorderThickness = new Thickness(1),
             Child = new StackPanel
             {
@@ -1424,9 +1617,9 @@ public partial class MainWindow : Window
     private static Control EmptyState(string title, string description) =>
         new Border
         {
-            Padding = new Thickness(18),
-            Margin = new Thickness(0, 8),
-            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(22),
+            Margin = new Thickness(0, 10),
+            CornerRadius = new CornerRadius(12),
             Background = new SolidColorBrush(Color.Parse("#192532")),
             BorderBrush = new SolidColorBrush(Color.Parse("#2A3B4D")),
             BorderThickness = new Thickness(1),
